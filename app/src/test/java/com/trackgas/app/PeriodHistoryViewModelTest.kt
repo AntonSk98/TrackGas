@@ -57,7 +57,10 @@ class PeriodHistoryViewModelTest {
         runCurrent()
 
         assertEquals(selectedReadings.sortedByDescending { it.date }, viewModel.state.readings)
-        assertEquals(dashboard(selectedReadings, viewModel.state.period), viewModel.state.dashboard)
+        assertEquals("5.0", viewModel.state.dashboard.total.cubicMetres?.toPlainString())
+        assertEquals(listOf("2.5", "2.5"), viewModel.state.dashboard.buckets.map {
+            it.amount.cubicMetres?.toPlainString()
+        })
         assertFalse(viewModel.state.dashboard === oldProjection)
     }
 

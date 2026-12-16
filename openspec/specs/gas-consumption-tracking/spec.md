@@ -23,7 +23,7 @@ The app SHALL launch on Dashboard and offer History separately. Dashboard SHALL 
 - **THEN** History remains selected and the same entered readings remain available
 
 ### Requirement: Calendar dashboard periods
-The dashboard SHALL initially select the current Monday-to-Sunday week in the device's local date. It SHALL offer weekly, calendar-month, and calendar-year views with previous/next navigation and a visible period heading. The heading SHALL show the week range, month and year, or year, with year context kept out of individual bucket labels. Changing view type SHALL select the period containing today. Weekly and monthly views SHALL use daily chart positions; yearly views SHALL use monthly chart positions, showing absolute totals or daily estimates according to the chart mode. Consumption lists SHALL retain absolute amounts.
+The dashboard SHALL initially select the current Monday-to-Sunday week in the device's local date. It SHALL offer weekly, calendar-month, and calendar-year views with previous/next navigation and a visible period heading. The heading SHALL show the week range, month and year, or year, with year context kept out of individual bucket labels. Changing view type SHALL select the period containing today. Weekly and monthly views SHALL use daily chart positions; yearly views SHALL use monthly chart positions. All Dashboard gas values SHALL use 24-hour projections or sums of those projections.
 
 #### Scenario: Launch and navigate periods
 - **WHEN** the user opens the app on October 26, 2026
@@ -65,30 +65,30 @@ The dashboard SHALL show consumption only for dates covered by intervals between
 - **THEN** consumption content is empty and the empty state is shown without implying that existing readings elsewhere cover the selected period
 
 ### Requirement: Covered consumption rows
-The dashboard SHALL display only buckets with covered usage, including estimated allocations and known zero consumption. Week views SHALL list covered days and Year views SHALL list covered months. Month views SHALL instead list one row per calendar week (Monday–Sunday, clipped to the selected month) containing at least one covered day, labelled with its date range and showing the sum of its covered days. Entirely uncovered days, weeks, or months SHALL be omitted rather than rendered as Unknown rows.
+The dashboard SHALL display only buckets containing an eligible daily projection, including known zero. Week views SHALL list covered days and Year views SHALL list covered months. Month views SHALL list calendar weeks (Monday–Sunday, clipped to the selected month) with at least one eligible day. Each row SHALL sum its eligible daily projections before display rounding. Entirely uncovered days, weeks, or months SHALL be omitted.
 
 #### Scenario: Unknown days differ from zero usage
 - **WHEN** readings of 100 on October 1 and 100 on October 2 are the only readings
-- **THEN** the October weekly row covering October 1–4 shows zero consumption without Unknown labels, weeks with no covered days are omitted, and the total is zero without a coverage-count label
+- **THEN** the October weekly row covering October 1–4 shows zero without Unknown labels, weeks with no eligible days are omitted, and the total is zero
 
 #### Scenario: Compact monthly and yearly consumption
-- **WHEN** readings of 100 on October 1 and 112 on October 4 are the only readings
-- **THEN** the October dashboard lists a single week row (October 1–4, 2026 being Thursday–Sunday) of 12 cubic metres, and the yearly dashboard displays only October with 12 cubic metres, without estimation labels or coverage counts
+- **WHEN** daily projections for October 2, 3, and 4 are each 4 cubic metres
+- **THEN** the October dashboard lists one week row of 12 cubic metres and the yearly dashboard lists October with 12 cubic metres
 
 #### Scenario: Fully covered month is compact
-- **WHEN** all 31 days of a month are covered
-- **THEN** the list shows at most six week rows rather than 31 daily rows, the first and last rows are clipped to the month boundaries, and the week rows sum to the Consumption total
+- **WHEN** all 31 days of a month have projections
+- **THEN** the list shows at most six week rows, the first and last rows are clipped to the month boundaries, and the week rows sum to the projected period total before rounding
 
 #### Scenario: Partially covered week
-- **WHEN** only some days of a calendar week are covered
-- **THEN** its row shows the sum of the covered days only, with no value invented for uncovered days
+- **WHEN** only some days of a calendar week have projections
+- **THEN** its row sums only those projections, with no value invented for uncovered days
 
 ### Requirement: Minimal consumption presentation
-Consumption content SHALL show dates or months, absolute cubic-metre list values, a period total titled "Total consumption" / "Gesamtverbrauch", and a separately titled mode-aware bar chart above the numeric list. It SHALL NOT show coverage counts, measured/estimated distribution labels, or allocation explanations. This presentation policy SHALL NOT change interval arithmetic, absolute covered-date selection, or internal coverage/provenance metadata.
+Consumption content SHALL show dates or months, projected cubic-metre row sums, a clearly identified estimated period total, and a separately titled daily-projection bar chart above the numeric list. It SHALL NOT display interval-consumption values, coverage counts, or allocation explanations. History and underlying readings remain unchanged.
 
 #### Scenario: Uncluttered skipped-day consumption
-- **WHEN** the user views consumption derived from readings several days apart
-- **THEN** the chart, covered rows, and total show their numeric values without "Estimated distribution", "days covered", or allocation explanations
+- **WHEN** the user views projections derived from readings several days apart
+- **THEN** the chart, rows, and estimated total show their numeric values without coverage counts or allocation explanations
 
 #### Scenario: No coverage in selected period
 - **WHEN** the user navigates to a period outside all recorded reading intervals
@@ -262,26 +262,30 @@ Consumption SHALL equal the later cumulative reading minus the earlier reading f
 - **THEN** the starting value contributes no consumption on October 28 and the 6-to-12 interval contributes 2 cubic metres per day on October 29, 30, and 31
 
 ### Requirement: Skipped-day allocation and provenance
-For a gap of N calendar days, the app SHALL allocate the measured interval total evenly across those N days. Multi-day allocations SHALL retain estimated-distribution metadata internally, distinct from single-day measured differences. No usage SHALL be extrapolated beyond available reading intervals. Distribution labels and explanations SHALL NOT be displayed on the dashboard.
+For a gap of N calendar days, the app SHALL retain the measured interval total and its calendar coverage without extrapolating beyond available intervals. The Dashboard SHALL display timestamp-normalized daily projections rather than measured allocations. No synthetic readings or distribution explanations SHALL appear.
 
 #### Scenario: Three-day gap
-- **WHEN** readings are 1000 on October 1 and 1012 on October 4
-- **THEN** the interval total is 12 cubic metres and October 2, 3, and 4 each show 4 cubic metres, with estimated provenance retained internally and no value inferred for October 5
+- **WHEN** readings are 1000 on October 1 and 1012 exactly 72 hours later on October 4
+- **THEN** October 2, 3, and 4 each show a daily projection of 4 cubic metres, with no value inferred for October 5
 
 #### Scenario: Original readings do not become synthetic notes
-- **WHEN** skipped days receive estimated allocations
+- **WHEN** skipped days receive daily projections
 - **THEN** history still contains only the actual entered readings, not fabricated daily meter notes
 
 ### Requirement: Aggregate covered consumption across boundaries
-Period totals SHALL sum the allocations on covered dates within the selected period, including intervals whose endpoint readings lie outside it. Coverage and estimated-distribution metadata SHALL remain available internally but SHALL NOT produce dashboard labels or explanations. Presentation rounding SHALL NOT change the underlying interval total or accumulate rounding error across daily and monthly aggregations.
+Dashboard period and row totals SHALL sum eligible unrounded 24-hour daily projections on dates within their respective ranges, including projections from intervals whose readings lie outside them. Uncovered dates SHALL NOT contribute. Display rounding SHALL occur only after summing, and the resulting amount SHALL be identified as estimated rather than measured consumption.
 
 #### Scenario: Month boundary without an in-month note
-- **WHEN** readings are 1000 on January 30, 2026 and 1030 on March 1, 2026
-- **THEN** the 30-day interval allocates 1 cubic metre per day, February shows 28 cubic metres without a distribution label, and no February meter note is fabricated
+- **WHEN** an interval projects 1 cubic metre per day onto each February date
+- **THEN** February shows an estimated total of 28 cubic metres and no February meter reading is fabricated
 
 #### Scenario: Non-terminating daily average
-- **WHEN** an interval has 1 cubic metre over 3 days
-- **THEN** its complete interval total remains 1 cubic metre rather than the sum of rounded daily display values
+- **WHEN** daily projections have more precision than their displayed values
+- **THEN** the period and row sums use the unrounded projections rather than adding rounded display values
+
+#### Scenario: Sum available projections
+- **WHEN** a selected month contains only two eligible daily projections of 4 and 6 cubic metres
+- **THEN** its estimated total is 10 cubic metres, without filling missing dates
 
 ### Requirement: One durable local tracker
 The app SHALL store one tracker of actual readings on the device without an account, server, network access, or cloud backup. Successfully saved readings SHALL survive process death and app restart. Tab and period selections SHALL continue to use their existing fresh-process defaults.
@@ -368,18 +372,18 @@ Dashboard SHALL place Weekly, Monthly, and Yearly selection in the normal conten
 - **THEN** no period controls appear on History, and returning to Dashboard restores its selected period and independent scroll position
 
 ### Requirement: Period consumption bar chart
-Dashboard SHALL display daily consumption bars for Week/Month and monthly bars for Year according to the selected chart mode. Bars SHALL be date-positioned within the selected range with a zero-based value scale and mode-appropriate units. Absolute mode SHALL use the underlying calendar consumption buckets; daily mode SHALL use eligible timestamp-normalized estimates. Uncovered buckets SHALL have no plotted mark, not a zero value. Known zero SHALL remain identifiable. Week and Year lists SHALL expose all covered absolute values; in Month the absolute daily values SHALL remain available through absolute-mode chart inspection and be summarized per week in the list.
+Dashboard SHALL display the existing 24-hour daily projections as daily bars for Week/Month and covered-date-weighted monthly averages for Year. Bars SHALL be date-positioned within the selected range with a zero-based value scale and rate-appropriate units. Missing projections SHALL have no plotted mark, not a zero value. Known zero SHALL remain identifiable.
 
 #### Scenario: Daily and monthly charts agree with values
-- **WHEN** readings are 1000 on October 1, 2026 and 1012 on October 4, 2026 and absolute mode is selected
-- **THEN** the October Month chart plots October 2, 3, and 4 at 4 cubic metres each, the Year chart plots October at 12 cubic metres, and the weekly list row and Total consumption amounts agree
+- **WHEN** October 2, 3, and 4 each have a daily projection of 4 cubic metres
+- **THEN** the Month chart plots each day at 4 and the Year chart plots October's daily average at 4, while the October row and total are 12
 
 #### Scenario: Missing coverage is not zero
-- **WHEN** only October 2 is covered with known zero usage
-- **THEN** October 2 has an identifiable zero mark, its week row shows zero, uncovered dates have no consumption marks, and the Total consumption amount is zero
+- **WHEN** only October 2 has a known zero projection
+- **THEN** October 2 has an identifiable zero mark, its week row and the estimated total show zero, and uncovered dates have no marks
 
 #### Scenario: Empty or baseline-only data
-- **WHEN** there are no readings, only one baseline reading without opening consumption, or no consumption overlapping the selected period
+- **WHEN** there are no eligible projections in the selected period
 - **THEN** no chart or numeric total is shown, an explanatory empty state is visible, and period controls and Add remain available
 
 #### Scenario: Narrow monthly chart
@@ -388,26 +392,26 @@ Dashboard SHALL display daily consumption bars for Week/Month and monthly bars f
 
 #### Scenario: Update after reading changes
 - **WHEN** a valid reading is added, edited, or deleted
-- **THEN** the active-mode chart, absolute numeric list, and independently calculated absolute total reflect the same updated snapshot without resetting the selected mode, period, or tab
+- **THEN** the chart, projected numeric list, and estimated total reflect the same updated snapshot without resetting the selected period or tab
 
 #### Scenario: Preserve precision and accessible values
-- **WHEN** an interval allocates 1 cubic metre over 3 days
-- **THEN** Total consumption remains 1 cubic metre, weekly sums are computed from unrounded daily amounts before localized display rounding, and dates and mode-appropriate values remain accessible without relying on chart color or pixel heights
+- **WHEN** eligible daily projections contain fractional values
+- **THEN** totals and row sums use unrounded values, and dates and projected values remain accessible without relying on chart color or pixel heights
 
 ### Requirement: Inspect consumption bars
-Long-pressing a covered bar or known-zero mark SHALL show a tooltip at the chart top, clear of the finger, with its localized weekday (Week), two-digit day (Month), or month name (Year) and mode-appropriate consumption and units. Values SHALL use original unrounded active-mode projected amounts and existing localized rounding, never normalized coordinates. Ordinary swipes SHALL navigate pages, including over the chart. Inspection SHALL reset on release, cancellation, mode changes, or new data/period snapshots.
+Long-pressing a covered bar or known-zero mark SHALL show a tooltip at the chart top, clear of the finger, with its localized weekday (Week), two-digit day (Month), or month name (Year) and projected value. Values SHALL use original unrounded projected amounts and existing localized rounding, never normalized coordinates. Ordinary swipes SHALL navigate pages, including over the chart. Inspection SHALL reset on release, cancellation, or new data/period snapshots.
 
 #### Scenario: Inspect a monthly day
-- **WHEN** the user long-presses the October 4 bar with 4 cubic metres of consumption in absolute mode
-- **THEN** the tooltip displays `04` and `4 m³` in the active locale
+- **WHEN** the user long-presses the October 4 bar with a 4 cubic metre daily projection
+- **THEN** the tooltip displays `04` and the approximate value in the active locale
 
 #### Scenario: Inspect a weekly or yearly bar
 - **WHEN** the user long-presses a covered bar in Week or Year
-- **THEN** the tooltip displays its weekday or month name respectively, with its corresponding active-mode consumption and units and no repeated year
+- **THEN** the tooltip displays its weekday or month name respectively, with its projected value and no repeated year
 
 #### Scenario: Inspect genuine zero
 - **WHEN** the user long-presses a covered known-zero mark
-- **THEN** the tooltip shows that bucket's date label and zero consumption in the active unit, never an unknown bucket or a positive normalized value
+- **THEN** the tooltip shows that bucket's date label and zero, never an unknown bucket or a positive normalized value
 
 #### Scenario: Keep inspection clear of the finger
 - **WHEN** the user long-presses a short bar or a zero mark near the chart baseline
@@ -418,8 +422,8 @@ Long-pressing a covered bar or known-zero mark SHALL show a tooltip at the chart
 - **THEN** page navigation and scrolling continue to work and no obsolete tooltip survives the snapshot change
 
 #### Scenario: Switch mode during inspection
-- **WHEN** the chart mode changes while an inspection tooltip exists
-- **THEN** the old tooltip disappears and the next inspection uses the new mode's amount and unit even when both modes have numerically identical values
+- **WHEN** a chart is inspected
+- **THEN** only the daily projection is available and no mode switch is shown
 
 ### Requirement: Chart inspection gesture priority
 Only long-press inspection SHALL capture chart drags. After a long press, sliding across bars SHALL update the tooltip without switching to History until release or cancellation. Ordinary horizontal swipes SHALL navigate pages even when starting on the chart; ordinary vertical drags SHALL scroll the page. A quick tap SHALL NOT show the tooltip.
@@ -675,26 +679,26 @@ When temperatures are stored for the selected period, the Dashboard SHALL show a
 - **THEN** only the consumption chart is shown
 
 ### Requirement: Temperature granularity and gaps
-Week and Month SHALL plot the selected mode's temperature mean for each covered consumption date; Year SHALL plot the covered-date-weighted monthly mean. Interval consumption SHALL reuse each reading interval's mean on the dates receiving its gas allocation. Daily projection SHALL use each covered date's full-calendar-day mean. Buckets without temperature SHALL have no point and the line SHALL NOT bridge them.
+Week and Month SHALL plot the full-calendar-day temperature mean for each covered consumption date; Year SHALL plot the covered-date-weighted monthly mean. Buckets without temperature SHALL have no point and the line SHALL NOT bridge them.
 
 #### Scenario: Missing temperature day
-- **WHEN** a covered date in the middle of the period has no mean for the selected mode
+- **WHEN** a covered date in the middle of the period has no daily mean
 - **THEN** that day has no temperature point and the line is broken there
 
 #### Scenario: Year view
-- **WHEN** October has two covered dates with selected-mode temperatures of 8 and 10 degrees Celsius
+- **WHEN** October has two covered dates with daily temperatures of 8 and 10 degrees Celsius
 - **THEN** the Year chart plots October at 9 degrees Celsius
 
 #### Scenario: Multi-day interval
-- **WHEN** one reading interval allocates gas to three calendar dates and has a stored mean of 6 degrees Celsius
-- **THEN** all three dates use 6 degrees Celsius in Interval consumption
+- **WHEN** a reading interval covers three calendar dates
+- **THEN** the chart uses each date's full-day mean rather than the interval mean
 
 #### Scenario: Multi-day interval in Daily projection
-- **WHEN** one reading interval allocates gas to three calendar dates with daily means of 4, 6, and 8 degrees Celsius
-- **THEN** those dates use their respective full-day means in Daily projection
+- **WHEN** one reading interval covers three calendar dates with daily means of 4, 6, and 8 degrees Celsius
+- **THEN** those dates use their respective full-day means
 
 ### Requirement: Temperature inspection and consumption rows
-Long-pressing a consumption bar SHALL show its date and consumption only. Long-pressing a temperature point SHALL show its date and selected-mode temperature only. Each consumption row SHALL show the covered-date-weighted mean for the selected mode beside its consumption when a value exists.
+Long-pressing a consumption bar SHALL show its date and consumption only. Long-pressing a temperature point SHALL show its date and daily temperature only. Each consumption row SHALL show the covered-date-weighted daily temperature mean beside its projected consumption when a value exists.
 
 #### Scenario: Inspect consumption
 - **WHEN** the user long-presses a consumption bar for a bucket with a temperature
@@ -702,10 +706,10 @@ Long-pressing a consumption bar SHALL show its date and consumption only. Long-p
 
 #### Scenario: Inspect temperature
 - **WHEN** the user long-presses a temperature point
-- **THEN** the tooltip shows the date and selected-mode temperature in degrees Celsius without consumption
+- **THEN** the tooltip shows the date and daily temperature in degrees Celsius without consumption
 
 #### Scenario: Consumption row shows mean temperature
-- **WHEN** a consumption row has selected-mode temperatures for its covered dates
+- **WHEN** a consumption row has daily temperatures for its covered dates
 - **THEN** it shows their covered-date-weighted mean temperature beside consumption
 
 ### Requirement: Start replacement as an independent meter history
@@ -850,19 +854,19 @@ Saving SHALL reject a missing or invalid observation time, an instant in the fut
 - **THEN** the existing duplicate-date rule still rejects the additional reading
 
 ### Requirement: Preserve calendar consumption semantics with timestamps
-Observation times SHALL determine weather windows, History's 24-hour estimates, and daily-estimate chart rates, not absolute gas calendar allocation. Consecutive readings SHALL retain the existing earlier-date-exclusive, later-date-inclusive allocation and equal distribution across covered dates. Replacement-start opening consumption SHALL retain its existing absolute behavior and SHALL NOT create a weather interval or daily estimate without two actual readings.
+Observation times SHALL determine weather windows, History's 24-hour estimates, and Dashboard daily projections. Consecutive readings SHALL retain the existing earlier-date-exclusive, later-date-inclusive calendar coverage. A starting value SHALL NOT create a weather interval or daily estimate without two actual readings.
 
 #### Scenario: Morning measurements
 - **WHEN** readings are taken on November 6 at 08:00 and November 7 at 08:00
-- **THEN** their absolute gas difference remains attributed to November 7 while its temperature represents the actual timestamp interval and the daily chart shows that interval's normalized rate on November 7
+- **THEN** the daily chart shows the interval's normalized rate on November 7 and History retains the recorded readings
 
 #### Scenario: Correct only an observation time
 - **WHEN** a valid observation-time edit leaves dates and meter values unchanged
-- **THEN** absolute gas totals and their calendar allocation remain unchanged while affected temperature means are invalidated and History's estimates and daily-estimate chart rates are recalculated
+- **THEN** affected interval temperature means are invalidated and History estimates and Dashboard projections are recalculated
 
 #### Scenario: Opening consumption without an interval
 - **WHEN** a replacement meter has only its first reading on its start date
-- **THEN** opening gas consumption remains available in absolute mode, totals, and rows but no temperature or daily estimate is invented for that contribution
+- **THEN** no temperature or daily estimate is invented for that reading
 
 ### Requirement: Timestamp-normalized 24-hour history estimate
 For each consecutive same-installation reading pair, History SHALL show on the later reading an approximate consumption per 24 hours equal to the meter difference multiplied by 86,400 seconds and divided by actual elapsed seconds between recorded observation instants. This SHALL apply to every positive duration, including intervals shorter than 24 hours. Calculation SHALL retain decimal precision until presentation and SHALL NOT use rounded hours or calendar-day counts.
@@ -892,7 +896,7 @@ For each consecutive same-installation reading pair, History SHALL show on the l
 - **THEN** normalization uses the elapsed time between their absolute observation instants, not subtraction of their displayed local times
 
 ### Requirement: Installation-local estimate availability
-A 24-hour estimate SHALL exist only when a reading has a chronological predecessor in its own installation. The first reading in each installation SHALL have no estimate or reserved estimate placeholder, including a replacement-start reading that contributes opening consumption to Dashboard. Estimates SHALL NOT bridge installations, create synthetic readings, or extrapolate values onto unobserved dates.
+A 24-hour estimate SHALL exist only when a reading has a chronological predecessor in its own installation. The first reading in each installation SHALL have no estimate or reserved estimate placeholder. History estimates SHALL NOT bridge installations, create synthetic readings, or extrapolate values onto unobserved dates.
 
 #### Scenario: Empty history and baseline
 - **WHEN** the tracker has no readings or a single baseline reading
@@ -911,7 +915,7 @@ History estimates SHALL derive from the same committed tracker snapshot as their
 
 #### Scenario: Edit time without changing calendar consumption
 - **WHEN** a committed observation-time correction changes an interval's elapsed duration without changing dates or meter values
-- **THEN** affected History estimates and daily-estimate chart values refresh while absolute Dashboard gas consumption and calendar allocation remain unchanged
+- **THEN** affected History estimates and Dashboard projections refresh
 
 #### Scenario: Import, restart, and navigation
 - **WHEN** valid timestamped readings are imported or restored offline after restart, or the selected Dashboard period changes
@@ -921,27 +925,12 @@ History estimates SHALL derive from the same committed tracker snapshot as their
 - **WHEN** an edit fails to commit or the user cancels it
 - **THEN** History retains its estimates from the last committed tracker snapshot
 
-### Requirement: Chart-only consumption mode selection
-Dashboard SHALL offer daily-projection and absolute (interval) consumption chart modes, defaulting to absolute interval consumption in a fresh process. Mode changes SHALL affect gas chart values, units, heading, inspection, and the temperature source used for the chart, period mean, and rows; they SHALL NOT affect absolute period totals, list amounts, History, or selected dates. Selection SHALL survive tab changes, period navigation, committed data refreshes, and configuration changes without being stored as tracker data or exported.
-
-#### Scenario: Default and switch
-- **WHEN** a fresh process opens Dashboard and the user selects daily-projection mode
-- **THEN** the chart initially shows absolute interval amounts and then daily projections, the temperature presentation uses full-calendar-day means, and the large period total and all list amounts remain unchanged
-
-#### Scenario: Retain selection in the session
-- **WHEN** the user selects daily-projection mode, navigates periods, visits History, rotates, and receives committed reading or temperature updates
-- **THEN** daily-projection mode remains selected without resetting the tab or selected period
-
-#### Scenario: Fresh launch
-- **WHEN** the app process is terminated and a new process starts
-- **THEN** the chart starts in absolute mode with the existing Dashboard and current-week defaults
-
 ### Requirement: Timestamp-normalized daily chart values
-Daily-estimate mode SHALL use each consecutive same-installation pair's meter difference multiplied by 86,400 and divided by actual elapsed seconds. Its unrounded rate SHALL be projected onto each covered calendar date after the earlier reading through the later reading. Calculation SHALL preserve decimal precision, use absolute observation instants, and remain independent of calendar allocation of absolute consumption.
+The Dashboard SHALL use each consecutive same-installation pair's meter difference multiplied by 86,400 and divided by actual elapsed seconds. Its unrounded rate SHALL be projected onto each covered calendar date after the earlier reading through the later reading. Calculation SHALL preserve decimal precision and use absolute observation instants.
 
 #### Scenario: Thirty-nine-hour interval
 - **WHEN** readings increase from 1000 on November 6 at 08:00 to 1013 on November 7 at 23:00 without an offset change
-- **THEN** the November 7 daily-estimate bar shows approximately 8 cubic metres per day and absolute mode shows 13 cubic metres, while the period total and list retain 13
+- **THEN** the November 7 bar, row, and estimated total show approximately 8 cubic metres, not the 13-cubic-metre interval difference
 
 #### Scenario: Multi-day interval
 - **WHEN** readings increase by 12 cubic metres over exactly 72 hours and cover three calendar dates
@@ -949,7 +938,7 @@ Daily-estimate mode SHALL use each consecutive same-installation pair's meter di
 
 #### Scenario: Short and fractional intervals
 - **WHEN** readings on different recorded dates increase by 7 cubic metres over 10 hours and 30 minutes
-- **THEN** daily-estimate mode shows 16 cubic metres per day without truncating elapsed time to whole hours
+- **THEN** the daily projection shows 16 cubic metres per day without truncating elapsed time to whole hours
 
 #### Scenario: Daylight-saving and timezone changes
 - **WHEN** an interval crosses a daylight-saving transition or its readings retain different recording timezones
@@ -971,15 +960,19 @@ Year's daily-estimate mode SHALL show one monthly bar equal to the arithmetic me
 - **THEN** each selected monthly bar averages only the eligible dates in its own calendar month and selected year
 
 ### Requirement: Daily estimate availability
-Daily estimates SHALL exist only on dates covered by actual consecutive same-installation readings. Opening consumption without an observation pair SHALL have no rate and SHALL NOT be mixed into another interval's rate. Missing rates SHALL remain absent, known zero rates SHALL remain inspectable, and mode selection SHALL remain available when absolute consumption exists without eligible rates.
+Daily estimates SHALL exist only on dates covered by actual consecutive same-installation readings. A baseline without an observation pair SHALL have no rate and SHALL NOT be mixed into another interval's rate. Missing rates SHALL remain absent and known zero rates SHALL remain inspectable.
+
+#### Scenario: Baseline-only period
+- **WHEN** the selected period has no eligible daily projections
+- **THEN** the Dashboard shows the localized empty state without a fabricated bar, total, or row
 
 #### Scenario: Opening-only consumption
-- **WHEN** the selected period contains only replacement-start opening consumption
-- **THEN** daily mode shows a localized unavailable-estimate message without a fabricated bar, the period total and list stay visible, and selecting absolute mode shows the opening amount
+- **WHEN** the selected period contains only a replacement meter's starting reading
+- **THEN** no daily estimate, total, or row is invented
 
 #### Scenario: Opening usage beside an eligible interval
-- **WHEN** a replacement date includes old-meter interval consumption and new-meter opening consumption
-- **THEN** daily mode uses only the old-meter interval's rate while absolute mode, the total, and the list include both consumption contributions
+- **WHEN** a replacement date includes an eligible old-meter interval and a new-meter starting reading
+- **THEN** the daily projection uses only the old-meter interval's rate and excludes the starting value
 
 #### Scenario: Baselines and independent meters
 - **WHEN** readings have no same-installation predecessor or the selected dates are outside all eligible intervals
@@ -990,45 +983,45 @@ Daily estimates SHALL exist only on dates covered by actual consecutive same-ins
 - **THEN** its dates have identifiable, inspectable zero-rate marks and the adjacent dates have no marks
 
 ### Requirement: Localized accessible chart mode control
-The gas chart SHALL have a compact switch beside its heading: "Daily projection" / "Tagesprojektion" when enabled and "Interval consumption" / "Intervallverbrauch" when disabled. The switch SHALL expose its label and mode accessibly in English and German. Daily axes SHALL use cubic metres per day; daily tooltips SHALL show only the approximation sign, value, and cubic metres without a per-day suffix. Controls SHALL remain usable on narrow screens and with enlarged text.
+The Dashboard SHALL show the daily-projection chart without a mode switch. Its heading, estimated total, axis, tooltips, and accessibility text SHALL distinguish projected consumption from a measured interval amount in English and German. Daily axes SHALL use cubic metres per day; daily tooltips SHALL show the approximation sign, value, and cubic metres without a per-day suffix. Content SHALL remain usable on narrow screens and with enlarged text.
 
 #### Scenario: German daily presentation
-- **WHEN** German Dashboard shows daily-projection mode
-- **THEN** the chart heading is "Tagesprojektion", its axis uses cubic metres per day, its tooltip shows an approximate cubic-metre value without "/Tag", and the adjacent switch is enabled and accessibly identifies daily mode
+- **WHEN** German Dashboard shows projections
+- **THEN** the chart heading is "Tagesprojektion", its axis uses cubic metres per day, and its tooltip shows an approximate cubic-metre value without "/Tag"
 
 #### Scenario: German absolute presentation
-- **WHEN** German Dashboard shows absolute mode
-- **THEN** the chart heading is "Intervallverbrauch" and the switch is disabled and accessibly identifies absolute mode
+- **WHEN** the German Dashboard is shown
+- **THEN** no interval-consumption switch or absolute interval chart is displayed
 
 #### Scenario: Absolute presentation
-- **WHEN** the user chooses absolute mode
-- **THEN** the heading becomes "Interval consumption" or "Intervallverbrauch", the axis and tooltip use cubic metres rather than a rate, and the selector exposes absolute mode
+- **WHEN** the Dashboard is shown in English
+- **THEN** no interval-consumption switch or absolute interval chart is displayed
 
 #### Scenario: Separate the total from the chart
-- **WHEN** either chart mode is displayed
-- **THEN** the large absolute period number remains above the separate mode-aware chart section under "Total consumption" / "Gesamtverbrauch"
+- **WHEN** projected values are displayed
+- **THEN** the estimated period total remains above the separately titled daily chart, with no interval-consumption switch
 
 #### Scenario: Compact accessible layout
 - **WHEN** the display is narrow or text is enlarged
-- **THEN** the heading and compact switch share one row, with the heading wrapping if necessary, without clipping, overlapping the total, relying only on color, or reducing the switch touch target below 48 dp
+- **THEN** headings and values remain readable without clipping or overlap and the projection is available to assistive technology
 
 #### Scenario: Smooth mode transition
-- **WHEN** the user switches chart modes, including rapidly switching back
-- **THEN** the switch uses its native animation, the gas chart immediately shows the selected mode with matching units and scale, the temperature chart updates to the matching mean source, and there is no outgoing chart overlay
+- **WHEN** readings or the selected period change
+- **THEN** the daily chart and temperature presentation update for the current snapshot without an outgoing mode overlay
 
 ### Requirement: Temperature basis label
-The Dashboard SHALL label the temperature chart with a concise, localized description of the selected temperature basis: a mean between readings in Interval consumption and a daily mean in Daily projection. The label SHALL be available to assistive technology and SHALL remain associated with the temperature presentation.
+The Dashboard SHALL label the temperature chart with a concise, localized description of its full-calendar-day temperature basis. The label SHALL be available to assistive technology and SHALL remain associated with the temperature presentation.
 
 #### Scenario: English interval label
-- **WHEN** the app language is English and Interval consumption is selected
-- **THEN** the temperature presentation identifies its value as a mean between readings
+- **WHEN** the app language is English
+- **THEN** the temperature presentation identifies its values as daily means, not interval means
 
 #### Scenario: German interval label
-- **WHEN** the app language is German and Interval consumption is selected
-- **THEN** the temperature presentation identifies its value as a mean between readings in German
+- **WHEN** the app language is German
+- **THEN** the temperature presentation identifies its values as daily means, not interval means
 
 #### Scenario: Daily label
-- **WHEN** Daily projection is selected
+- **WHEN** the Dashboard shows temperature data
 - **THEN** the temperature presentation identifies its values as daily means in the active language
 
 ### Requirement: Responsive initial dashboard projection

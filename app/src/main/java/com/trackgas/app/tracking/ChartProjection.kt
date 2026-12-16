@@ -23,7 +23,6 @@ internal data class ChartProjection(
     val scale: BigDecimal,
     val entries: List<ChartEntry>,
     val temperatures: List<TemperatureChartEntry> = emptyList(),
-    val mode: ConsumptionChartMode = ConsumptionChartMode.ABSOLUTE,
 ) {
     fun amountAt(normalizedY: Double): BigDecimal {
         require(normalizedY.isFinite() && normalizedY in 0.0..1.0)
@@ -74,25 +73,21 @@ internal fun weeklyRows(period: CalendarPeriod, buckets: List<ConsumptionBucket>
     }
 }
 
-/** Selects chart-only values without changing absolute accounting or temperature coverage. */
+/** Projects daily rates and date-aligned temperatures for the selected period. */
 internal fun chartProjection(
     period: CalendarPeriod,
     dashboard: Dashboard,
     temperatures: Map<LocalDate, BigDecimal> = emptyMap(),
-    mode: ConsumptionChartMode = ConsumptionChartMode.ABSOLUTE,
-    dailyRates: Map<LocalDate, BigDecimal> = emptyMap(),
+    dailyRates: Map<LocalDate, BigDecimal>,
 ): ChartProjection {
     val buckets = dashboard.buckets.filter { it.amount.cubicMetres != null }.sortedBy { it.range.start }
-    val values = when (mode) {
-        ConsumptionChartMode.ABSOLUTE -> buckets.map { it.range to requireNotNull(it.amount.cubicMetres) }
-        ConsumptionChartMode.DAILY_ESTIMATE -> period.buckets().mapNotNull { range ->
-            val value = if (period.type == PeriodType.YEAR) {
-                TemperatureAggregation.mean(range.start..range.endInclusive, dailyRates)
-            } else {
-                dailyRates[range.start]
-            }
-            value?.let { range to it }
+    val values = period.buckets().mapNotNull { range ->
+        val value = if (period.type == PeriodType.YEAR) {
+            TemperatureAggregation.mean(range.start..range.endInclusive, dailyRates)
+        } else {
+            dailyRates[range.start]
         }
+        value?.let { range to it }
     }
     val scale = values.maxOfOrNull { it.second } ?: BigDecimal.ZERO
     val count = if (period.type == PeriodType.YEAR) 12 else period.range.days.toInt()
@@ -127,5 +122,5 @@ internal fun chartProjection(
         }
         TemperatureAggregation.mean(range, temperatures)?.let { TemperatureChartEntry(offset, it) }
     }
-    return ChartProjection(period, count, scale, entries, temperatureEntries, mode)
+    return ChartProjection(period, count, scale, entries, temperatureEntries)
 }

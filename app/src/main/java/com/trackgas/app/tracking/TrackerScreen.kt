@@ -53,7 +53,6 @@ fun TrackerScreen(
     currentDate: () -> LocalDate,
     onSelectTab: (TrackerTab) -> Unit,
     onSelectPeriod: (PeriodType) -> Unit,
-    onSelectChartMode: (ConsumptionChartMode) -> Unit,
     onNavigate: (Long) -> Unit,
     onRetryLoad: () -> Unit,
     onLoadMoreHistory: () -> Unit = {},
@@ -255,7 +254,7 @@ fun TrackerScreen(
                 } else {
                     dashboardItems(
                         state.period, state.dashboard, state.temperatures, locale,
-                        state.chartMode, state.dailyRates, onSelectChartMode, onSelectPeriod, onNavigate,
+                        state.dailyRates, onSelectPeriod, onNavigate,
                     )
                 }
             } else {

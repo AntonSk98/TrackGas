@@ -21,7 +21,6 @@
     <string name="meter_location_resolving">Searching…</string>
     <string name="temperature">%1$s °C</string>
     <string name="temperature_title">Temperature</string>
-    <string name="temperature_basis_interval">Mean between readings</string>
     <string name="temperature_basis_daily">Daily mean</string>
     <string name="temperature_axis">%1$s °C</string>
     <string name="language">Language</string>
@@ -89,11 +88,8 @@
     <string name="deleting_reading">Deleting reading…</string>
     <string name="retry">Retry</string>
     <string name="no_consumption">Record another reading for the same meter to see consumption for this period.</string>
-    <string name="consumption_total">Total consumption</string>
+    <string name="consumption_total">Estimated consumption</string>
     <string name="chart_daily_title">Daily projection</string>
-    <string name="chart_absolute_title">Interval consumption</string>
-    <string name="chart_mode_daily">Daily</string>
-    <string name="chart_mode_absolute">Absolute</string>
     <string name="chart_daily_volume">%1$s m³/day</string>
     <string name="chart_daily_estimate">≈ %1$s m³</string>
     <string name="chart_daily_estimate_description">Estimated daily projection: %1$s cubic metres per day</string>

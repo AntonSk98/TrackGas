@@ -10,7 +10,6 @@ import java.time.LocalDate
 internal data class DashboardProjectionInput(
     val tracker: TrackerData,
     val period: CalendarPeriod,
-    val chartMode: ConsumptionChartMode,
     val intervalMeans: List<IntervalTemperatureEntity>,
     val dailyMeans: List<DailyTemperatureEntity>,
     val location: MeterLocation?,
@@ -42,15 +41,12 @@ internal fun prepareDashboardProjection(input: DashboardProjectionInput): Dashbo
     val dailyTemperatures = TemperatureAggregation.dailyTemperaturesByConsumptionDate(
         readings, input.dailyMeans, input.location,
     )
-    val selectedTemperatures = when (input.chartMode) {
-        ConsumptionChartMode.ABSOLUTE -> intervalTemperatures
-        ConsumptionChartMode.DAILY_ESTIMATE -> dailyTemperatures
-    }
+    val dailyRates = dailyConsumptionRates(intervals, input.period)
     return DashboardProjection(
         readings = readings,
-        dashboard = dashboardFromIntervals(intervals, input.period),
-        dailyRates = dailyConsumptionRates(intervals, input.period),
-        temperatures = selectedTemperatures,
+        dashboard = projectedDashboard(input.period, dailyRates),
+        dailyRates = dailyRates,
+        temperatures = dailyTemperatures,
         intervalTemperatures = intervalTemperatures,
         dailyTemperatures = dailyTemperatures,
     )

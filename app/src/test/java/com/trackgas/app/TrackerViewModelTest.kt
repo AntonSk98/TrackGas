@@ -75,7 +75,7 @@ class TrackerViewModelTest {
         }
         assertEquals(ReadingLoadState.READY, vm.state.loadState)
         assertEquals(TrackerTab.HISTORY, vm.state.tab)
-        assertEquals(dashboard(listOf(one, two), vm.state.period), vm.state.dashboard)
+        assertEquals(projectedDashboard(vm.state.period, vm.state.dailyRates), vm.state.dashboard)
         assertEquals(dailyConsumptionRates(vm.state.tracker, vm.state.period), vm.state.dailyRates)
 
         val latest = listOf(one, two.copy(cubicMetres = "120".toBigDecimal()))
@@ -88,15 +88,11 @@ class TrackerViewModelTest {
         assertSame(currentProjection, vm.state.dashboard)
     }
 
-    @Test fun chartModeChangesOnlyPresentationAndSurvivesNavigationAndRefresh() = runTest {
+    @Test fun dailyProjectionsSurviveNavigationAndRefresh() = runTest {
         val repo = ScriptedReadingRepository()
         val vm = TrackerViewModel(repo, ioDispatcher = dispatcher) { today }
         repo.deliver(listOf(one, two)); runCurrent()
-        assertEquals(ConsumptionChartMode.ABSOLUTE, vm.state.chartMode)
-        val before = vm.state
         assertEquals(dailyConsumptionRates(vm.state.tracker, vm.state.period), vm.state.dailyRates)
-        vm.selectChartMode(ConsumptionChartMode.DAILY_ESTIMATE)
-        assertEquals(before.copy(chartMode = ConsumptionChartMode.DAILY_ESTIMATE), vm.state)
         assertTrue(repo.saves.isEmpty())
         assertTrue(repo.deletes.isEmpty())
         assertTrue(repo.replacements.isEmpty())
@@ -107,18 +103,16 @@ class TrackerViewModelTest {
         vm.selectPeriod(PeriodType.YEAR)
         vm.navigate(-1)
         assertNull(vm.state.dashboard.total.cubicMetres)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
         vm.selectPeriod(PeriodType.MONTH)
         val period = vm.state.period
         val changed = two.copy(cubicMetres = "120".toBigDecimal())
         repo.deliver(listOf(one, changed), 2); runCurrent()
-        assertEquals(dashboard(vm.state.tracker, period), vm.state.dashboard)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
+        assertEquals(projectedDashboard(period, vm.state.dailyRates), vm.state.dashboard)
         assertEquals(TrackerTab.HISTORY, vm.state.tab)
         assertEquals(period, vm.state.period)
     }
 
-    @Test fun timeOnlyEditRefreshesDailyChartWithoutChangingAbsoluteConsumption() = runTest {
+    @Test fun timeOnlyEditRefreshesDailyChartAndProjectedTotal() = runTest {
         val zone = java.time.ZoneOffset.UTC
         val earlier = Reading(
             "earlier", today.minusDays(1), "1000".toBigDecimal(),
@@ -132,7 +126,7 @@ class TrackerViewModelTest {
         val vm = TrackerViewModel(repo, ioDispatcher = dispatcher) { today }
         repo.deliver(listOf(earlier, later)); runCurrent()
         vm.selectPeriod(PeriodType.MONTH)
-        val absolute = vm.state.dashboard
+        val before = vm.state.dashboard
         fun rates() = vm.state.dailyRates
         assertEquals(0, "8".toBigDecimal().compareTo(rates().getValue(today)))
 
@@ -146,8 +140,8 @@ class TrackerViewModelTest {
         )))
         runCurrent()
         assertEquals(0, "13".toBigDecimal().compareTo(rates().getValue(today)))
-        assertEquals(absolute, vm.state.dashboard)
-        assertEquals(ConsumptionChartMode.ABSOLUTE, vm.state.chartMode)
+        assertNotEquals(before, vm.state.dashboard)
+        assertEquals(0, "13".toBigDecimal().compareTo(vm.state.dashboard.total.cubicMetres))
         assertEquals(ReadingDialog.Closed, vm.state.dialog)
     }
 
@@ -335,13 +329,6 @@ class TrackerViewModelTest {
         )
         repo.deliver(original)
         runCurrent()
-        val beforeModeChange = vm.state
-        val checksBeforeModeChange = checks.requests
-        vm.selectChartMode(ConsumptionChartMode.DAILY_ESTIMATE)
-        runCurrent()
-        assertEquals(beforeModeChange.copy(chartMode = ConsumptionChartMode.DAILY_ESTIMATE), vm.state)
-        assertEquals(checksBeforeModeChange, checks.requests)
-
         vm.openAdd()
         repo.saveOutcomes.send(Result.success(SaveReadingResult.Saved(CommittedSnapshot(2, original.copy(
             readings = original.readings + two.copy(installationId = meterId),
@@ -349,7 +336,6 @@ class TrackerViewModelTest {
         vm.save(today, "112.1250", Locale.US)
         runCurrent()
         assertEquals(2, checks.requests)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
         assertFalse(dailyConsumptionRates(vm.state.tracker, vm.state.period).isEmpty())
         assertNotNull(reminderStore.lastSubmissionMillis())
         assertEquals(1, reminderScheduler.schedules)
@@ -362,7 +348,6 @@ class TrackerViewModelTest {
         vm.delete()
         runCurrent()
         assertEquals(3, checks.requests)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
         assertTrue(dailyConsumptionRates(vm.state.tracker, vm.state.period).isEmpty())
 
         val preview = CsvImportPreview(
@@ -387,7 +372,6 @@ class TrackerViewModelTest {
         vm.confirmCsvImport()
         runCurrent()
         assertEquals(4, checks.requests)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
         assertEquals(2, reminderScheduler.schedules)
     }
 
@@ -636,7 +620,7 @@ class TrackerViewModelTest {
         assertEquals(listOf(two, one), vm.state.readings)
         assertEquals(before.period, vm.state.period)
         assertEquals(before.tab, vm.state.tab)
-        assertEquals(dashboard(vm.state.readings, before.period), vm.state.dashboard)
+        assertEquals(projectedDashboard(before.period, vm.state.dailyRates), vm.state.dashboard)
     }
 
     @Test fun pendingDeletionBlocksOverlapAndSuccessClosesWithoutAConsumableGate() = runTest {
@@ -664,7 +648,6 @@ class TrackerViewModelTest {
             val vm = TrackerViewModel(repo) { today }
             repo.deliver(listOf(two, one)); runCurrent()
             vm.selectPeriod(PeriodType.MONTH)
-            vm.selectChartMode(ConsumptionChartMode.DAILY_ESTIMATE)
             if (target is ReadingTarget.Add) vm.openAdd() else vm.openEdit(two)
             val dialog = vm.state.dialog as ReadingDialog.Editing
             val before = vm.state
@@ -675,7 +658,6 @@ class TrackerViewModelTest {
             assertSame(before.dashboard, vm.state.dashboard)
             assertEquals(history24HourEstimates(before.tracker), history24HourEstimates(vm.state.tracker))
             assertEquals(dailyConsumptionRates(before.tracker, before.period), dailyConsumptionRates(vm.state.tracker, vm.state.period))
-            assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
             val changed = two.copy(cubicMetres = "115.2500".toBigDecimal())
             repo.saveOutcomes.send(Result.success(SaveReadingResult.Saved(CommittedSnapshot(2, listOf(changed, one)))))
             vm.save(today, "115.2500", Locale.US); runCurrent()
@@ -686,7 +668,6 @@ class TrackerViewModelTest {
             vm.openEdit(changed)
             vm.dismissDialog()
             assertEquals(estimates, history24HourEstimates(vm.state.tracker))
-            assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
             vm.openDelete(changed)
             val deletion = vm.state.dialog as ReadingDialog.ConfirmingDeletion
             val projection = vm.state.dashboard
@@ -701,7 +682,6 @@ class TrackerViewModelTest {
             assertEquals(listOf(one), vm.state.readings)
             assertTrue(history24HourEstimates(vm.state.tracker).isEmpty())
             assertTrue(dailyConsumptionRates(vm.state.tracker, vm.state.period).isEmpty())
-            assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, vm.state.chartMode)
         }
     }
 
@@ -841,8 +821,6 @@ class TrackerViewModelTest {
         try {
             val old = ViewModelProvider(store, factory)[TrackerViewModel::class.java]
             repo.deliver(listOf(two, one)); runCurrent()
-            assertEquals(ConsumptionChartMode.ABSOLUTE, old.state.chartMode)
-            old.selectChartMode(ConsumptionChartMode.DAILY_ESTIMATE)
             old.navigate(-12); old.selectPeriod(PeriodType.MONTH)
             assertEquals(CalendarPeriod.containing(PeriodType.MONTH, old.today()), old.state.period)
             old.navigate(-1)
@@ -853,12 +831,10 @@ class TrackerViewModelTest {
                     assertEquals(selected.period, old.state.period)
                     assertSame(selected.dashboard, old.state.dashboard)
                     assertEquals(selected.readings, old.state.readings)
-                    assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, old.state.chartMode)
                 }
             }
             old.selectTab(TrackerTab.HISTORY); old.openEdit(two)
             assertSame(old, ViewModelProvider(store, factory)[TrackerViewModel::class.java])
-            assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, old.state.chartMode)
             assertEquals(1, repo.subscriptions)
             val freshRepo = ScriptedReadingRepository()
             val fresh = TrackerViewModel(freshRepo) { today }
@@ -866,7 +842,7 @@ class TrackerViewModelTest {
             assertEquals(old.state.readings, fresh.state.readings)
             assertNotEquals(old.state.sessionId, fresh.state.sessionId)
             assertEquals(TrackerTab.DASHBOARD, fresh.state.tab)
-            assertEquals(ConsumptionChartMode.ABSOLUTE, fresh.state.chartMode)
+            assertEquals(projectedDashboard(fresh.state.period, fresh.state.dailyRates), fresh.state.dashboard)
             assertEquals(CalendarPeriod.containing(PeriodType.WEEK, today), fresh.state.period)
             assertEquals(ReadingDialog.Closed, fresh.state.dialog)
         } finally { store.clear() }
@@ -953,7 +929,7 @@ class TrackerViewModelTest {
         val scaleChanged = two.copy(cubicMetres = "112.12500".toBigDecimal())
         repo.deliver(listOf(scaleChanged, one), 6); runCurrent()
         assertEquals(5, vm.state.readings.first().cubicMetres.scale())
-        assertEquals(dashboard(listOf(scaleChanged, one), vm.state.period), vm.state.dashboard)
+        assertEquals(projectedDashboard(vm.state.period, vm.state.dailyRates), vm.state.dashboard)
         val beforePeriodChange = vm.state.dashboard
         vm.selectPeriod(PeriodType.YEAR)
         assertNotSame(beforePeriodChange, vm.state.dashboard)

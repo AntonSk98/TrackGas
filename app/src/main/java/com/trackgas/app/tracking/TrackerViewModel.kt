@@ -112,11 +112,6 @@ class TrackerViewModel(
 
     fun retryHistory() = historyPager.retry()
 
-    fun selectChartMode(mode: ConsumptionChartMode) {
-        state = state.copy(chartMode = mode)
-        if (state.dashboardLoadState == ReadingLoadState.READY) project(state.tracker, state.period)
-    }
-
     fun selectPeriod(type: PeriodType) = selectDashboardPeriod(CalendarPeriod.containing(type, today()))
 
     fun navigate(offset: Long) = selectDashboardPeriod(state.period.navigate(offset))
@@ -375,7 +370,7 @@ class TrackerViewModel(
                             (repository.usesPeriodScopedDashboardData && period != state.period) ||
                             (!repository.usesPeriodScopedDashboardData && selectedPeriod != state.period)
                         ) return@collect
-                        if (input.temperatureGeneration != temperatureGeneration || input.chartMode != state.chartMode) {
+                        if (input.temperatureGeneration != temperatureGeneration) {
                             continue
                         }
                         publishProjection(input, prepared)
@@ -409,7 +404,7 @@ class TrackerViewModel(
                 val input = projectionInput(tracker, period)
                 val projection = withContext(projectionDispatcher) { prepareDashboardProjection(input) }
                 if (generation != projectionGeneration || period != state.period) return@launch
-                if (input.temperatureGeneration != temperatureGeneration || input.chartMode != state.chartMode) continue
+                if (input.temperatureGeneration != temperatureGeneration) continue
                 publishProjection(input, projection)
                 state = state.copy(
                     loadState = if (state.loadState == ReadingLoadState.LOADING) ReadingLoadState.READY else state.loadState,
@@ -860,7 +855,7 @@ class TrackerViewModel(
             val input = projectionInput(tracker, period)
             val projection = withContext(projectionDispatcher) { prepareDashboardProjection(input) }
             if (generation != projectionGeneration || period != state.period) return false
-            if (input.temperatureGeneration != temperatureGeneration || input.chartMode != state.chartMode) continue
+            if (input.temperatureGeneration != temperatureGeneration) continue
             publishProjection(input, projection, preserveEqualDashboard = true)
             state = state.copy(
                 loadState = if (state.loadState == ReadingLoadState.LOADING) ReadingLoadState.READY else state.loadState,
@@ -897,7 +892,6 @@ class TrackerViewModel(
         return DashboardProjectionInput(
             tracker = tracker,
             period = period,
-            chartMode = state.chartMode,
             intervalMeans = intervalMeans,
             dailyMeans = dailyMeans,
             location = location,

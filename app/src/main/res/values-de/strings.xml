@@ -21,7 +21,6 @@
     <string name="meter_location_resolving">Suche…</string>
     <string name="temperature">%1$s °C</string>
     <string name="temperature_title">Temperatur</string>
-    <string name="temperature_basis_interval">Mittel zwischen Ablesungen</string>
     <string name="temperature_basis_daily">Tagesmittel</string>
     <string name="temperature_axis">%1$s °C</string>
     <string name="language">Sprache</string>
@@ -89,11 +88,8 @@
     <string name="deleting_reading">Zählerstand wird gelöscht…</string>
     <string name="retry">Versuch es erneut</string>
     <string name="no_consumption">Erfasse einen weiteren Zählerstand für denselben Zähler, um den Verbrauch für diesen Zeitraum zu sehen.</string>
-    <string name="consumption_total">Gesamtverbrauch</string>
+    <string name="consumption_total">Geschätzter Verbrauch</string>
     <string name="chart_daily_title">Tagesprojektion</string>
-    <string name="chart_absolute_title">Intervallverbrauch</string>
-    <string name="chart_mode_daily">Pro Tag</string>
-    <string name="chart_mode_absolute">Absolut</string>
     <string name="chart_daily_volume">%1$s m³/Tag</string>
     <string name="chart_daily_estimate">≈ %1$s m³</string>
     <string name="chart_daily_estimate_description">Geschätzte Tagesprojektion: %1$s Kubikmeter pro Tag</string>

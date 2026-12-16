@@ -1,12 +1,5 @@
 package com.trackgas.app
 
-import com.trackgas.app.tracking.ConsumptionChartMode
-import com.trackgas.app.tracking.descriptionResource
-import com.trackgas.app.tracking.inspectionResource
-import com.trackgas.app.tracking.labelResource
-import com.trackgas.app.tracking.titleResource
-import com.trackgas.app.tracking.temperatureBasisResource
-import com.trackgas.app.tracking.volumeResource
 import java.io.File
 import java.util.Locale
 import javax.xml.XMLConstants
@@ -17,21 +10,17 @@ import org.junit.Test
 
 class LocalizedStringResourcesTest {
     @Test
-    fun chartModesUseDistinctLocalizedTitlesUnitsAndAccessibleDailyEstimates() {
+    fun dashboardUsesLocalizedEstimatedTotalsAndAccessibleDailyEstimates() {
         val english = readStrings(resourceFile("values/strings.xml"))
         val german = readStrings(resourceFile("values-de/strings.xml"))
-        assertEquals("Total consumption", english.getValue("consumption_total").text)
-        assertEquals("Gesamtverbrauch", german.getValue("consumption_total").text)
+        assertEquals("Estimated consumption", english.getValue("consumption_total").text)
+        assertEquals("Geschätzter Verbrauch", german.getValue("consumption_total").text)
         assertEquals("Daily projection", english.getValue("chart_daily_title").text)
         assertEquals("Tagesprojektion", german.getValue("chart_daily_title").text)
-        assertEquals("Interval consumption", english.getValue("chart_absolute_title").text)
-        assertEquals("Intervallverbrauch", german.getValue("chart_absolute_title").text)
-        assertEquals("Mean between readings", english.getValue("temperature_basis_interval").text)
-        assertEquals("Mittel zwischen Ablesungen", german.getValue("temperature_basis_interval").text)
         assertEquals("Daily mean", english.getValue("temperature_basis_daily").text)
         assertEquals("Tagesmittel", german.getValue("temperature_basis_daily").text)
         for (strings in listOf(english, german)) {
-            for (key in listOf("chart_daily_title", "chart_absolute_title", "chart_mode_daily", "chart_mode_absolute")) {
+            for (key in listOf("chart_daily_title", "consumption_total")) {
                 assertFalse(strings.getValue(key).text.contains("24"))
                 assertFalse(strings.getValue(key).text.isBlank())
             }
@@ -48,18 +37,6 @@ class LocalizedStringResourcesTest {
         assertEquals("≈ %1\$s m³ / 24 h", english.getValue("history_24h_estimate").text)
         assertEquals("≈ %1\$s m³ / 24 h", german.getValue("history_24h_estimate").text)
 
-        assertEquals(R.string.chart_daily_title, ConsumptionChartMode.DAILY_ESTIMATE.titleResource)
-        assertEquals(R.string.chart_mode_daily, ConsumptionChartMode.DAILY_ESTIMATE.labelResource)
-        assertEquals(R.string.chart_daily_volume, ConsumptionChartMode.DAILY_ESTIMATE.volumeResource)
-        assertEquals(R.string.chart_daily_estimate, ConsumptionChartMode.DAILY_ESTIMATE.inspectionResource)
-        assertEquals(R.string.chart_daily_estimate_description, ConsumptionChartMode.DAILY_ESTIMATE.descriptionResource)
-        assertEquals(R.string.chart_absolute_title, ConsumptionChartMode.ABSOLUTE.titleResource)
-        assertEquals(R.string.chart_mode_absolute, ConsumptionChartMode.ABSOLUTE.labelResource)
-        assertEquals(R.string.volume, ConsumptionChartMode.ABSOLUTE.volumeResource)
-        assertEquals(R.string.volume, ConsumptionChartMode.ABSOLUTE.inspectionResource)
-        assertEquals(R.string.volume, ConsumptionChartMode.ABSOLUTE.descriptionResource)
-        assertEquals(R.string.temperature_basis_daily, ConsumptionChartMode.DAILY_ESTIMATE.temperatureBasisResource)
-        assertEquals(R.string.temperature_basis_interval, ConsumptionChartMode.ABSOLUTE.temperatureBasisResource)
     }
 
     @Test

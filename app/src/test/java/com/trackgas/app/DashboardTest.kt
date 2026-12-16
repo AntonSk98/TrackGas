@@ -10,6 +10,41 @@ class DashboardTest {
     private fun reading(date: String, value: String) = Reading(date, LocalDate.parse(date), BigDecimal(value))
     private fun period(type: PeriodType, start: String) = CalendarPeriod(type, LocalDate.parse(start))
 
+    @Test fun projectedDashboardSumsAvailableRatesWithoutRoundingOrFillingGaps() {
+        val rates = mapOf(
+            LocalDate.parse("2026-09-30") to BigDecimal("99"),
+            LocalDate.parse("2026-10-02") to BigDecimal("4.004"),
+            LocalDate.parse("2026-10-03") to BigDecimal("6.006"),
+            LocalDate.parse("2026-10-08") to BigDecimal.ZERO,
+            LocalDate.parse("2026-11-01") to BigDecimal("99"),
+        )
+        val month = projectedDashboard(period(PeriodType.MONTH, "2026-10-01"), rates)
+        assertEquals(0, BigDecimal("10.010").compareTo(month.total.cubicMetres))
+        assertEquals(3L, month.total.coveredDays)
+        assertEquals(listOf(2, 3, 8), month.buckets.map { it.range.start.dayOfMonth })
+        val weeks = weeklyRows(period(PeriodType.MONTH, "2026-10-01"), month.buckets)
+        assertEquals(0, BigDecimal("10.010").compareTo(weeks.first().amount.cubicMetres))
+        assertEquals(0, weeks.last().amount.cubicMetres!!.signum())
+        val empty = projectedDashboard(period(PeriodType.MONTH, "2026-12-01"), rates)
+        assertNull(empty.total.cubicMetres)
+        assertTrue(empty.buckets.isEmpty())
+    }
+
+    @Test fun projectedDashboardClipsIntervalsAndKeepsMetersIndependent() {
+        val tracker = replacementTracker("2026-10-31")
+        val november = period(PeriodType.MONTH, "2026-11-01")
+        val month = projectedDashboard(november, dailyConsumptionRates(tracker, november))
+        assertEquals(0, BigDecimal("6").compareTo(month.total.cubicMetres))
+        assertEquals(listOf(1, 2, 3), month.buckets.map { it.range.start.dayOfMonth })
+        assertTrue(month.buckets.all { BigDecimal("2").compareTo(it.amount.cubicMetres) == 0 })
+
+        val crossing = TrackerData(listOf(reading("2026-01-30", "1000"), reading("2026-03-01", "1030")))
+        val february = period(PeriodType.MONTH, "2026-02-01")
+        val clipped = projectedDashboard(february, dailyConsumptionRates(crossing, february))
+        assertEquals(0, BigDecimal("28").compareTo(clipped.total.cubicMetres))
+        assertEquals(28L, clipped.total.coveredDays)
+    }
+
     @Test fun noCoverageHasNeitherSeriesNorTotal() {
         val week = period(PeriodType.WEEK, "2026-10-26")
         for (readings in listOf(emptyList(), listOf(reading("2026-10-01", "100")), listOf(reading("2026-10-01", "100"), reading("2026-10-02", "104")))) {

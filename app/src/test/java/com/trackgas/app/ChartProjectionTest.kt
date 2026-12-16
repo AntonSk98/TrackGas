@@ -3,7 +3,6 @@ package com.trackgas.app
 import com.trackgas.app.tracking.CalendarPeriod
 import com.trackgas.app.tracking.ConsumptionAmount
 import com.trackgas.app.tracking.ConsumptionBucket
-import com.trackgas.app.tracking.ConsumptionChartMode
 import com.trackgas.app.tracking.Dashboard
 import com.trackgas.app.tracking.DateRange
 import com.trackgas.app.tracking.PeriodType
@@ -20,6 +19,7 @@ import com.trackgas.app.tracking.temperatureOnly
 import com.trackgas.app.tracking.TemperatureChartEntry
 import com.trackgas.app.tracking.dashboard
 import com.trackgas.app.tracking.dailyConsumptionRates
+import com.trackgas.app.tracking.projectedDashboard
 import com.trackgas.app.tracking.weeklyRows
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -43,41 +43,53 @@ class ChartProjectionTest {
         buckets.toList(),
     )
 
-    @Test fun chartModeIsPartOfSnapshotIdentityEvenWhenEveryValueIsEqual() {
-        val tracker = TrackerData(listOf(reading("2026-10-01", "100"), reading("2026-10-02", "104")))
-        val data = dashboard(tracker, october)
-        val absolute = chartProjection(october, data)
-        val daily = chartProjection(october, data, mode = ConsumptionChartMode.DAILY_ESTIMATE,
-            dailyRates = dailyConsumptionRates(tracker, october))
-        assertEquals(ConsumptionChartMode.ABSOLUTE, absolute.mode)
-        assertEquals(ConsumptionChartMode.DAILY_ESTIMATE, daily.mode)
-        assertEquals(absolute.entries, daily.entries)
-        assertEquals(absolute.scale, daily.scale)
-        assertEquals(absolute.temperatures, daily.temperatures)
-        assertNotEquals(absolute, daily)
-        assertEquals(absolute, daily.copy(mode = ConsumptionChartMode.ABSOLUTE))
+    private fun chartProjection(
+        period: CalendarPeriod,
+        dashboard: Dashboard,
+        temperatures: Map<LocalDate, BigDecimal> = emptyMap(),
+    ) = com.trackgas.app.tracking.chartProjection(
+        period, dashboard, temperatures,
+        dashboard.buckets.mapNotNull { bucket ->
+            bucket.amount.cubicMetres?.let { bucket.range.start to it }
+        }.toMap(),
+    )
+
+    @Test fun yearlyBarsAverageCoveredDaysWhileRowsAndTotalSumThem() {
+        val rates = mapOf(
+            LocalDate.parse("2026-01-03") to BigDecimal("4"),
+            LocalDate.parse("2026-01-04") to BigDecimal("4"),
+            LocalDate.parse("2026-01-05") to BigDecimal("4"),
+            LocalDate.parse("2026-01-06") to BigDecimal("8"),
+            LocalDate.parse("2026-03-10") to BigDecimal("6"),
+        )
+        val data = projectedDashboard(year, rates)
+        val chart = com.trackgas.app.tracking.chartProjection(year, data, dailyRates = rates)
+        assertEquals(listOf(BigDecimal("5"), BigDecimal("6")), chart.entries.map { it.value })
+        assertEquals(listOf(BigDecimal("20"), BigDecimal("6")), data.buckets.map { it.amount.cubicMetres })
+        assertEquals(BigDecimal("26"), data.total.cubicMetres)
+        assertEquals(listOf(0, 2), chart.entries.map { it.offset })
     }
 
-    @Test fun temperatureSnapshotIgnoresGasModeValuesAndScaleButTracksWeatherAndPeriod() {
+    @Test fun temperatureSnapshotIgnoresGasValuesAndScaleButTracksWeatherAndPeriod() {
         val data = snapshot(bucket("2026-10-02", "13"))
         val temperatures = mapOf(LocalDate.parse("2026-10-02") to BigDecimal("8"))
-        val absolute = chartProjection(october, data, temperatures)
-        val daily = chartProjection(october, data, temperatures, ConsumptionChartMode.DAILY_ESTIMATE,
+        val original = chartProjection(october, data, temperatures)
+        val daily = com.trackgas.app.tracking.chartProjection(october, data, temperatures,
             mapOf(LocalDate.parse("2026-10-02") to BigDecimal("4")))
-        val absoluteTemperature = absolute.temperatureOnly()
+        val originalTemperature = original.temperatureOnly()
         val dailyTemperature = daily.temperatureOnly()
-        assertNotEquals(absolute, daily)
-        assertNotEquals(absoluteTemperature, dailyTemperature)
+        assertNotEquals(original, daily)
+        assertEquals(originalTemperature, dailyTemperature)
         assertEquals(dailyTemperature, daily.copy(entries = emptyList(), scale = BigDecimal("99")).temperatureOnly())
-        assertEquals(absolute.temperatures, absoluteTemperature.temperatures)
-        assertTrue(absoluteTemperature.entries.isEmpty())
-        assertEquals(BigDecimal.ZERO, absoluteTemperature.scale)
-        assertNotEquals(absoluteTemperature, chartProjection(october, data,
+        assertEquals(original.temperatures, originalTemperature.temperatures)
+        assertTrue(originalTemperature.entries.isEmpty())
+        assertEquals(BigDecimal.ZERO, originalTemperature.scale)
+        assertNotEquals(originalTemperature, chartProjection(october, data,
             mapOf(LocalDate.parse("2026-10-02") to BigDecimal("9"))).temperatureOnly())
-        assertNotEquals(absoluteTemperature, absoluteTemperature.copy(period = october.navigate(1)))
+        assertNotEquals(originalTemperature, originalTemperature.copy(period = october.navigate(1)))
     }
 
-    @Test fun dailyValuesChangeChartOnlyAndRetainAbsoluteRowsTotalsAndTemperaturePoints() {
+    @Test fun dailyValuesDriveChartAndProjectedRowsAndRetainTemperaturePoints() {
         val tracker = TrackerData(listOf(
             reading("2026-10-01", "100"),
             reading("2026-10-02", "113").copy(
@@ -91,26 +103,16 @@ class ChartProjectionTest {
         )
         for (type in PeriodType.entries) {
             val period = CalendarPeriod.containing(type, LocalDate.parse("2026-10-02"))
-            val data = dashboard(tracker, period)
-            val before = data.copy(buckets = data.buckets.toList())
-            val absolute = chartProjection(period, data, temperatures)
             val rates = dailyConsumptionRates(tracker, period)
-            val daily = chartProjection(period, data, temperatures, ConsumptionChartMode.DAILY_ESTIMATE, rates)
-            assertEquals(before, data)
-            assertEquals(before, dashboard(tracker, period))
-            assertEquals(absolute.temperatures, daily.temperatures)
-            assertEquals(absolute.entries.map { it.offset }, daily.entries.map { it.offset })
-            assertEquals(absolute.positionCount, daily.positionCount)
+            val data = projectedDashboard(period, rates)
+            val daily = com.trackgas.app.tracking.chartProjection(period, data, temperatures, rates)
             if (type == PeriodType.YEAR) {
                 val expected = TemperatureAggregation.mean(period, rates)!!
                 assertEquals(expected, daily.entries.single().value)
-                assertEquals(BigDecimal("18.5"), absolute.entries.single().value)
                 assertEquals(BigDecimal("10"), daily.temperatures.single().celsius)
             } else {
                 assertEquals(BigDecimal("8"), daily.entries.first().value)
-                assertEquals(BigDecimal("13"), absolute.entries.first().value)
                 assertEquals(BigDecimal("8"), daily.scale)
-                assertEquals(BigDecimal("13"), absolute.scale)
                 assertEquals(BigDecimal("4.0"), daily.amountAt(0.5))
             }
         }
@@ -125,7 +127,7 @@ class ChartProjectionTest {
             LocalDate.parse("2026-03-01") to BigDecimal.ZERO,
             LocalDate.parse("2027-01-01") to BigDecimal("1000"),
         )
-        val projection = chartProjection(year, data, mode = ConsumptionChartMode.DAILY_ESTIMATE, dailyRates = rates)
+        val projection = com.trackgas.app.tracking.chartProjection(year, data, dailyRates = rates)
         assertEquals(12, projection.positionCount)
         assertEquals(listOf(0, 2), projection.entries.map { it.offset })
         assertEquals(listOf(BigDecimal("6"), BigDecimal.ZERO), projection.entries.map { it.value })
@@ -141,7 +143,7 @@ class ChartProjectionTest {
         val values = listOf(BigDecimal("0.000"), BigDecimal("1E-1000"), BigDecimal("1E+1000"))
         val rates = dates.zip(values).toMap()
         val data = snapshot(*dates.map { bucket(it.toString(), "1") }.toTypedArray())
-        val projected = chartProjection(october, data, mode = ConsumptionChartMode.DAILY_ESTIMATE, dailyRates = rates)
+        val projected = com.trackgas.app.tracking.chartProjection(october, data, dailyRates = rates)
         assertEquals(listOf(1, 2, 30), projected.entries.map { it.offset })
         assertEquals(values, projected.entries.map { it.value })
         assertTrue(projected.entries.first().isZero)
@@ -152,7 +154,7 @@ class ChartProjectionTest {
         values.zip(projected.entries).forEach { (value, entry) -> assertSame(value, entry.value) }
         assertEquals(0, projected.scale.compareTo(projected.amountAt(1.0)))
 
-        val zeroOnly = chartProjection(october, data, mode = ConsumptionChartMode.DAILY_ESTIMATE,
+        val zeroOnly = com.trackgas.app.tracking.chartProjection(october, data,
             dailyRates = mapOf(dates.first() to BigDecimal("0.000")))
         assertTrue(zeroOnly.entries.single().isZero)
         assertEquals(0, zeroOnly.scale.signum())
@@ -169,7 +171,7 @@ class ChartProjectionTest {
         for (period in listOf(october, year)) {
             val data = dashboard(tracker, period)
             val absolute = chartProjection(period, data, temperatures)
-            val daily = chartProjection(period, data, temperatures, ConsumptionChartMode.DAILY_ESTIMATE,
+            val daily = com.trackgas.app.tracking.chartProjection(period, data, temperatures,
                 dailyConsumptionRates(tracker, period))
             assertTrue(absolute.entries.isEmpty())
             assertTrue(daily.entries.isEmpty())
@@ -181,24 +183,24 @@ class ChartProjectionTest {
         }
     }
 
-    @Test fun mixedOpeningDayUsesOnlyEligibleRateAndKeepsTemperatureInBothModes() {
+    @Test fun mixedOpeningDayUsesOnlyEligibleRateAndKeepsTemperature() {
         val tracker = replacementTracker("2026-10-28", "13.0000", 1)
         val temperatures = mapOf(
             LocalDate.parse("2026-10-28") to BigDecimal("9"),
             LocalDate.parse("2026-10-29") to BigDecimal("11"),
         )
         for (period in listOf(october, year)) {
-            val data = dashboard(tracker, period)
-            val absolute = chartProjection(period, data, temperatures)
-            val daily = chartProjection(period, data, temperatures, ConsumptionChartMode.DAILY_ESTIMATE,
-                dailyConsumptionRates(tracker, period))
-            assertEquals(absolute.temperatures, daily.temperatures)
+            val rates = dailyConsumptionRates(tracker, period)
+            val data = projectedDashboard(period, rates)
+            val daily = com.trackgas.app.tracking.chartProjection(period, data, temperatures, rates)
+            assertEquals(if (period.type == PeriodType.YEAR) listOf(BigDecimal("10")) else
+                listOf(BigDecimal("9"), BigDecimal("11")), daily.temperatures.map { it.celsius })
             val expected = if (period.type == PeriodType.YEAR) listOf("4") else listOf("5", "3")
             assertEquals(expected.size, daily.entries.size)
             expected.zip(daily.entries).forEach { (value, entry) ->
                 assertEquals(0, BigDecimal(value).compareTo(entry.value))
             }
-            assertEquals(BigDecimal("8.0000"), data.total.cubicMetres)
+            assertEquals(0, BigDecimal("8").compareTo(data.total.cubicMetres))
         }
     }
 
@@ -221,8 +223,8 @@ class ChartProjectionTest {
         val data = snapshot(source)
         val projected = chartProjection(october, data)
         val entry = projected.entries.single()
-        assertSame(source.amount.cubicMetres, entry.value)
-        assertSame(source.range, entry.range)
+        assertEquals(source.amount.cubicMetres, entry.value)
+        assertEquals(source.range, entry.range)
         assertEquals(19, entry.offset)
         assertEquals(1.0, entry.normalizedY, 0.0)
         assertFalse(entry.isZero)
@@ -346,7 +348,7 @@ class ChartProjectionTest {
         assertEquals(listOf(0, 1, 2), projected.entries.map { it.offset })
         assertEquals(listOf(BigDecimal("1"), BigDecimal("28"), BigDecimal("1")), projected.entries.map { it.value })
         data.buckets.zip(projected.entries).forEach { (source, entry) ->
-            assertSame(source.amount.cubicMetres, entry.value)
+            assertEquals(source.amount.cubicMetres, entry.value)
             assertEquals(source.range, entry.range)
         }
         assertEquals(BigDecimal("30"), data.total.cubicMetres)
@@ -528,7 +530,7 @@ class ChartProjectionTest {
         assertEquals(data.buckets.size, projected.entries.size)
         data.buckets.zip(projected.entries).forEach { (bucket, entry) ->
             assertEquals(bucket.range, entry.range)
-            assertSame(bucket.amount.cubicMetres, entry.value)
+            assertEquals(bucket.amount.cubicMetres, entry.value)
             assertEquals(bucket.amount.cubicMetres!!.signum() == 0, entry.isZero)
         }
     }

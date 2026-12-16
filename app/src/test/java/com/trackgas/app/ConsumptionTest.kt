@@ -90,7 +90,7 @@ class ConsumptionTest {
         assertEquals(listOf(2, 3, 4, 5), rates.keys.map { it.dayOfMonth })
         assertEquals(listOf("4", "4", "4", "8").map(::BigDecimal), rates.values.toList())
         val entry = chartProjection(year, dashboard(tracker, year),
-            mode = ConsumptionChartMode.DAILY_ESTIMATE, dailyRates = rates).entries.single()
+            dailyRates = rates).entries.single()
         assertEquals(9, entry.offset)
         assertEquals(BigDecimal("5"), entry.value)
         assertEquals(BigDecimal("20"), dashboard(tracker, year).total.cubicMetres)
@@ -99,11 +99,10 @@ class ConsumptionTest {
         val partialRates = dailyConsumptionRates(partial, year)
         assertEquals(2, partialRates.size)
         assertEquals(BigDecimal("6"), chartProjection(year, dashboard(partial, year),
-            mode = ConsumptionChartMode.DAILY_ESTIMATE, dailyRates = partialRates).entries.single().value)
+            dailyRates = partialRates).entries.single().value)
 
         val withZero = TrackerData(listOf(reading(10, "100"), reading(11, "100"), reading(12, "108")))
         assertEquals(BigDecimal("4"), chartProjection(year, dashboard(withZero, year),
-            mode = ConsumptionChartMode.DAILY_ESTIMATE,
             dailyRates = dailyConsumptionRates(withZero, year)).entries.single().value)
     }
 
@@ -119,7 +118,7 @@ class ConsumptionTest {
         assertEquals(LocalDate.parse("2026-02-02"), rates.keys.last())
         assertEquals(33, rates.size)
         val entries = chartProjection(year, dashboard(tracker, year),
-            mode = ConsumptionChartMode.DAILY_ESTIMATE, dailyRates = rates).entries
+            dailyRates = rates).entries
         val januaryMean = BigDecimal("240").divide(BigDecimal("31"), java.math.MathContext.DECIMAL128)
         assertEquals(listOf(januaryMean, BigDecimal("8")), entries.map { it.value })
         for ((date, size, expected) in listOf(

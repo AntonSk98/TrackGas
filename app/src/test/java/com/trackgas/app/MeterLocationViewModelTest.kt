@@ -8,6 +8,7 @@ import com.trackgas.app.temperature.DailyTemperatureEntity
 import com.trackgas.app.temperature.TemperatureCheckRequester
 import com.trackgas.app.temperature.TemperatureRepository
 import com.trackgas.app.temperature.TemperatureServices
+import com.trackgas.app.temperature.TemperatureAggregation
 import com.trackgas.app.temperature.fingerprint
 import com.trackgas.app.tracking.*
 import java.io.IOException
@@ -159,7 +160,7 @@ class MeterLocationViewModelTest {
         temperatures.emit(listOf(interval.row(saved, "6")))
         runCurrent()
 
-        assertEquals(temperature, vm.state.temperatures)
+        assertTrue(vm.state.temperatures.isEmpty())
         assertEquals(temperature, vm.state.intervalTemperatures)
         assertTrue(vm.state.dailyTemperatures.isEmpty())
 
@@ -167,14 +168,49 @@ class MeterLocationViewModelTest {
         temperatures.emitDaily(listOf(DailyTemperatureEntity(today.toString(), saved.fingerprint(), "9")))
         runCurrent()
         assertEquals(dailyTemperature, vm.state.dailyTemperatures)
-        assertEquals(temperature, vm.state.temperatures)
-
-        vm.selectChartMode(ConsumptionChartMode.DAILY_ESTIMATE)
         assertEquals(dailyTemperature, vm.state.temperatures)
-        vm.selectChartMode(ConsumptionChartMode.ABSOLUTE)
-        assertEquals(temperature, vm.state.temperatures)
         assertEquals(period, vm.state.period)
         assertEquals(TrackerTab.HISTORY, vm.state.tab)
+    }
+
+    @Test
+    fun dashboardChartsRowsAndPeriodMeanUseDailyRatherThanIntervalTemperatures() = runTest(dispatcher) {
+        val start = LocalDate.parse("2026-10-19")
+        val end = start.plusDays(3)
+        val readings = listOf(reading("old", start), reading("new", end))
+        val temperatures = FakeTemperatureRepository()
+        val vm = TrackerViewModel(
+            repository = MemoryReadingRepository(readings),
+            ioDispatcher = dispatcher,
+            temperature = services(store = FakeLocationStore(saved), temperatures = temperatures),
+            currentDate = { end },
+        )
+        runCurrent()
+        temperatures.emit(listOf(com.trackgas.app.temperature.TemperatureInterval(readings[0], readings[1]).row(saved, "42")))
+        temperatures.emitDaily(listOf(
+            DailyTemperatureEntity(start.toString(), saved.fingerprint(), "99"),
+            DailyTemperatureEntity(start.plusDays(1).toString(), saved.fingerprint(), "4"),
+            DailyTemperatureEntity(start.plusDays(2).toString(), saved.fingerprint(), "6"),
+            DailyTemperatureEntity(end.toString(), saved.fingerprint(), "8"),
+        ))
+        runCurrent()
+
+        for (type in PeriodType.entries) {
+            vm.selectPeriod(type)
+            runCurrent()
+            val state = vm.state
+            assertEquals(listOf("42", "42", "42"), state.intervalTemperatures.values.map { it.toPlainString() })
+            assertEquals(listOf("4", "6", "8"), state.temperatures.values.map { it.toPlainString() })
+            assertEquals("6", TemperatureAggregation.mean(state.period, state.temperatures)?.toPlainString())
+            val rows = if (type == PeriodType.MONTH) weeklyRows(state.period, state.dashboard.buckets) else state.dashboard.buckets
+            val rowMeans = rows.map {
+                TemperatureAggregation.mean(it.range.start..it.range.endInclusive, state.temperatures)?.toPlainString()
+            }
+            val chartMeans = chartProjection(state.period, state.dashboard, state.temperatures, state.dailyRates)
+                .temperatures.map { it.celsius.toPlainString() }
+            assertEquals(if (type == PeriodType.WEEK) listOf("4", "6", "8") else listOf("6"), rowMeans)
+            assertEquals(if (type == PeriodType.YEAR) listOf("6") else listOf("4", "6", "8"), chartMeans)
+        }
     }
 
     @Test
@@ -197,7 +233,7 @@ class MeterLocationViewModelTest {
         runCurrent()
         val mean = com.trackgas.app.temperature.TemperatureInterval(readings[0], readings[1]).row(saved, "6")
         temperatures.emit(listOf(mean)); runCurrent()
-        assertFalse(vm.state.temperatures.isEmpty())
+        assertFalse(vm.state.intervalTemperatures.isEmpty())
         vm.selectTab(TrackerTab.HISTORY)
         vm.selectPeriod(PeriodType.MONTH)
         val period = vm.state.period
@@ -205,7 +241,7 @@ class MeterLocationViewModelTest {
         services.coordinator.save(saved)
         runCurrent()
         temperatures.emitStale(listOf(mean)); runCurrent()
-        assertTrue(vm.state.temperatures.isEmpty())
+        assertTrue(vm.state.intervalTemperatures.isEmpty())
         assertEquals(period, vm.state.period)
         assertEquals(TrackerTab.HISTORY, vm.state.tab)
     }
@@ -220,10 +256,10 @@ class MeterLocationViewModelTest {
         runCurrent()
         temperatures.emit(listOf(com.trackgas.app.temperature.TemperatureInterval(readings[0], readings[1]).row(saved, "6")))
         runCurrent()
-        assertFalse(vm.state.temperatures.isEmpty())
+        assertFalse(vm.state.intervalTemperatures.isEmpty())
         repo.update(readings.map { it.copy(observedAt = it.observedAt.plusSeconds(60)) })
         runCurrent()
-        assertTrue(vm.state.temperatures.isEmpty())
+        assertTrue(vm.state.intervalTemperatures.isEmpty())
     }
 
     private fun TestScope.saveAdd(vm: TrackerViewModel) {

@@ -87,12 +87,11 @@ internal fun ConsumptionChart(
     temperatures: Map<java.time.LocalDate, BigDecimal>,
     locale: Locale,
     averageTemperature: BigDecimal?,
-    mode: ConsumptionChartMode,
     dailyRates: Map<java.time.LocalDate, BigDecimal>,
     modifier: Modifier = Modifier,
 ) {
-    val projection = remember(period, dashboard, temperatures, mode, dailyRates) {
-        chartProjection(period, dashboard, temperatures, mode, dailyRates)
+    val projection = remember(period, dashboard, temperatures, dailyRates) {
+        chartProjection(period, dashboard, temperatures, dailyRates)
     }
     val colors = MaterialTheme.colorScheme
     ProvideVicoTheme(
@@ -123,7 +122,6 @@ private fun ProjectedCharts(
         )
         val presentation = rememberChartPresentation(projection, locale, maxWidth.value, labelStyle)
         Column {
-            // Gas values own their scale; the temperature source follows the selected mode.
             key(projection) {
                 if (projection.entries.isEmpty()) {
                     Text(
@@ -148,7 +146,7 @@ private fun ProjectedCharts(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            stringResource(projection.mode.temperatureBasisResource),
+                            stringResource(R.string.temperature_basis_daily),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -179,7 +177,7 @@ private fun rememberChartPresentation(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val resources = LocalContext.current.resources
-    val volumeTitle = stringResource(projection.mode.volumeResource, "").trim()
+    val volumeTitle = stringResource(R.string.chart_daily_volume, "").trim()
     val temperatureTitle = stringResource(R.string.temperature_axis, "").trim()
     return remember(projection, locale, width, labelStyle, textMeasurer, density, resources, volumeTitle, temperatureTitle) {
         val dates = (0 until projection.positionCount).map { offset ->
@@ -282,20 +280,20 @@ private fun ProjectedConsumptionChart(
             chartAxisText(projection, value, locale)
         }
     }
-    val axisTitle = stringResource(projection.mode.volumeResource, "").trim()
+    val axisTitle = stringResource(R.string.chart_daily_volume, "").trim()
     val layout = presentation
     val spacing = layout.tickSpacing
     val resources = LocalContext.current.resources
     val inspection = rememberInspection(projection, locale, MaterialTheme.colorScheme.primary) { offset ->
         projection.entries.firstOrNull { it.offset == offset }
-            ?.let { resources.getString(projection.mode.inspectionResource, numberText(it.value, locale)) }
+            ?.let { resources.getString(R.string.chart_daily_estimate, numberText(it.value, locale)) }
     }
     val description = remember(projection, locale, resources) {
         projection.entries.joinToString("\n") { entry ->
             resources.getString(
                 R.string.chart_marker,
                 bucketText(entry.range.start, projection.period.type, locale, padDay = true),
-                resources.getString(projection.mode.descriptionResource, numberText(entry.value, locale)),
+                resources.getString(R.string.chart_daily_estimate_description, numberText(entry.value, locale)),
             )
         }
     }
@@ -609,40 +607,4 @@ internal fun chartAmountText(value: BigDecimal, locale: Locale): String =
         DecimalFormat("0.##E0", DecimalFormatSymbols.getInstance(locale)).format(value)
     } else {
         numberText(value, locale)
-    }
-
-internal val ConsumptionChartMode.titleResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.chart_daily_title
-        ConsumptionChartMode.ABSOLUTE -> R.string.chart_absolute_title
-    }
-
-internal val ConsumptionChartMode.labelResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.chart_mode_daily
-        ConsumptionChartMode.ABSOLUTE -> R.string.chart_mode_absolute
-    }
-
-internal val ConsumptionChartMode.volumeResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.chart_daily_volume
-        ConsumptionChartMode.ABSOLUTE -> R.string.volume
-    }
-
-internal val ConsumptionChartMode.inspectionResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.chart_daily_estimate
-        ConsumptionChartMode.ABSOLUTE -> R.string.volume
-    }
-
-internal val ConsumptionChartMode.descriptionResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.chart_daily_estimate_description
-        ConsumptionChartMode.ABSOLUTE -> R.string.volume
-    }
-
-internal val ConsumptionChartMode.temperatureBasisResource: Int
-    get() = when (this) {
-        ConsumptionChartMode.DAILY_ESTIMATE -> R.string.temperature_basis_daily
-        ConsumptionChartMode.ABSOLUTE -> R.string.temperature_basis_interval
     }

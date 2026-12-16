@@ -6,8 +6,6 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-enum class ConsumptionChartMode { DAILY_ESTIMATE, ABSOLUTE }
-
 /**
  * Measured difference between consecutive, validated cumulative readings.
  *
@@ -213,6 +211,21 @@ data class Dashboard(
     val total: ConsumptionAmount,
     val buckets: List<ConsumptionBucket>,
 )
+
+/** Sums eligible daily projections within the selected period and its display buckets. */
+internal fun projectedDashboard(period: CalendarPeriod, dailyRates: Map<LocalDate, BigDecimal>): Dashboard {
+    fun amount(range: DateRange): ConsumptionAmount {
+        val values = dailyRates.filterKeys { it in range.start..range.endInclusive }.values
+        val sum = if (values.isEmpty()) null else values.fold(BigDecimal.ZERO, BigDecimal::add)
+        return ConsumptionAmount(sum, values.size.toLong(), range.days, false)
+    }
+
+    return Dashboard(
+        total = amount(period.range),
+        buckets = period.buckets().map { ConsumptionBucket(it, amount(it)) }
+            .filter { it.amount.cubicMetres != null },
+    )
+}
 
 /**
  * Projects all source readings onto [period], including intervals crossing its boundaries.
