@@ -26,16 +26,16 @@ class LocalizedStringResourcesTest {
             }
             assertFalse(strings.getValue("chart_daily_unavailable").text.isBlank())
         }
-        assertEquals("≈ 8.1 m³", String.format(Locale.US, english.getValue("chart_daily_estimate").text, "8.1"))
-        assertEquals("≈ 8,1 m³", String.format(Locale.GERMANY, german.getValue("chart_daily_estimate").text, "8,1"))
+        assertEquals("8.1 m³", String.format(Locale.US, english.getValue("chart_daily_estimate").text, "8.1"))
+        assertEquals("8,1 m³", String.format(Locale.GERMANY, german.getValue("chart_daily_estimate").text, "8,1"))
         assertEquals("%1\$s m³/day", english.getValue("chart_daily_volume").text)
         assertEquals("%1\$s m³/Tag", german.getValue("chart_daily_volume").text)
         assertEquals("Estimated daily projection: 8.1 cubic metres per day",
             String.format(Locale.US, english.getValue("chart_daily_estimate_description").text, "8.1"))
         assertEquals("Geschätzte Tagesprojektion: 8,1 Kubikmeter pro Tag",
             String.format(Locale.GERMANY, german.getValue("chart_daily_estimate_description").text, "8,1"))
-        assertEquals("≈ %1\$s m³ / 24 h", english.getValue("history_24h_estimate").text)
-        assertEquals("≈ %1\$s m³ / 24 h", german.getValue("history_24h_estimate").text)
+        assertEquals("%1\$s m³ / 24 h", english.getValue("history_24h_estimate").text)
+        assertEquals("%1\$s m³ / 24 h", german.getValue("history_24h_estimate").text)
 
     }
 

@@ -794,7 +794,7 @@ History SHALL show each reading in two logical rows: its recorded local date and
 
 #### Scenario: Minimal localized estimate
 - **WHEN** History displays a 24-hour estimate
-- **THEN** it uses a compact approximation marker and cubic-metres-per-24-hours unit in smaller secondary text, locale-aware decimal formatting with existing calculated-value rounding, and English/German localized accessible wording that identifies an estimated 24-hour consumption
+- **THEN** it uses a cubic-metres-per-24-hours unit without an approximation symbol in smaller secondary text, locale-aware decimal formatting with existing calculated-value rounding, and English/German localized accessible wording that identifies an estimated 24-hour consumption
 
 #### Scenario: Narrow or enlarged layout
 - **WHEN** an entry's value, meter identifier, and estimate do not fit on one visual line
@@ -983,7 +983,7 @@ Daily estimates SHALL exist only on dates covered by actual consecutive same-ins
 - **THEN** its dates have identifiable, inspectable zero-rate marks and the adjacent dates have no marks
 
 ### Requirement: Localized accessible chart mode control
-The Dashboard SHALL show the daily-projection chart without a mode switch. Its heading, estimated total, axis, tooltips, and accessibility text SHALL distinguish projected consumption from a measured interval amount in English and German. Daily axes SHALL use cubic metres per day; daily tooltips SHALL show the approximation sign, value, and cubic metres without a per-day suffix. Content SHALL remain usable on narrow screens and with enlarged text.
+The Dashboard SHALL show the daily-projection chart without a mode switch. Its heading, estimated total, axis, tooltips, and accessibility text SHALL distinguish projected consumption from a measured interval amount in English and German. Daily axes SHALL use cubic metres per day; daily tooltips SHALL show the value and cubic metres without an approximation symbol or per-day suffix. Content SHALL remain usable on narrow screens and with enlarged text.
 
 #### Scenario: German daily presentation
 - **WHEN** German Dashboard shows projections
