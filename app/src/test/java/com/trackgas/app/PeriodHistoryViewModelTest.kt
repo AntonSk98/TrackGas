@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import com.trackgas.app.tracking.*
 import kotlinx.coroutines.CoroutineDispatcher
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -64,57 +65,55 @@ class PeriodHistoryViewModelTest {
         assertFalse(viewModel.state.dashboard === oldProjection)
     }
 
-    @Test fun historyLoadsOnDemandAndRetryKeepsPagesWithoutDuplicates() = runTest {
+    @Test fun historyLoadsMonthsOnDemandAndRetriesOnlyTheFailedMonth() = runTest {
         val repository = PeriodHistoryRepository()
         val dispatcher = StandardTestDispatcher(testScheduler)
         val viewModel = createViewModel(repository, dispatcher)
         val dashboard = repository.dashboardRequests.receive()
         dashboard.results.send(DashboardSnapshot(TrackerData()))
         runCurrent()
-        assertTrue(repository.historyRequests.tryReceive().isFailure)
+        assertTrue(repository.monthListRequests.tryReceive().isFailure)
 
         viewModel.selectTab(TrackerTab.HISTORY)
+        val index = repository.monthListRequests.receive()
+        val currentMonth = YearMonth.from(today)
+        val olderMonth = currentMonth.minusMonths(1)
+        index.complete(listOf(currentMonth, olderMonth))
+        runCurrent()
+        assertTrue(repository.historyRequests.tryReceive().isFailure)
+        assertEquals(listOf(currentMonth, olderMonth), viewModel.state.history.months)
+
+        viewModel.loadHistoryMonth(currentMonth)
         val first = repository.historyRequests.receive()
-        assertEquals(null, first.cursor)
+        assertEquals(currentMonth, first.month)
         val newest = reading("newest", today, "12")
-        val cursor = HistoryCursor(today, today.minusDays(5), "meter", newest.id)
-        first.result.complete(historyPage(newest, cursor))
+        first.result.complete(historyMonth(newest))
         runCurrent()
 
-        viewModel.loadMoreHistory()
-        val failedPage = repository.historyRequests.receive()
-        assertEquals(cursor, failedPage.cursor)
-        failedPage.result.completeExceptionally(ReadingStorageException(IllegalStateException()))
+        viewModel.loadHistoryMonth(olderMonth)
+        val failedMonth = repository.historyRequests.receive()
+        assertEquals(olderMonth, failedMonth.month)
+        failedMonth.result.completeExceptionally(ReadingStorageException(IllegalStateException()))
         runCurrent()
-        assertEquals(listOf(newest), viewModel.state.history.readings)
-        assertTrue(viewModel.state.history.error)
+        assertEquals(listOf(newest), viewModel.state.history.monthStates.getValue(currentMonth).data?.readings)
+        assertTrue(viewModel.state.history.monthStates.getValue(olderMonth).error)
 
-        viewModel.retryHistory()
+        viewModel.retryHistoryMonth(olderMonth)
         val retry = repository.historyRequests.receive()
-        assertEquals(cursor, retry.cursor)
-        val oldest = reading("oldest", today.minusDays(10), "8")
-        retry.result.complete(
-            HistoryPage(
-                readings = listOf(oldest, newest),
-                predecessorReadings = emptyList(),
-                installations = listOf(MeterInstallation("meter", today.minusDays(5))),
-                startingReadingIds = setOf("start"),
-                nextCursor = null,
-            ),
-        )
+        assertEquals(olderMonth, retry.month)
+        val oldest = reading("oldest", today.minusMonths(1), "8")
+        retry.result.complete(historyMonth(oldest))
         runCurrent()
 
-        assertEquals(listOf("newest", "oldest"), viewModel.state.history.readings.map { it.id })
-        assertFalse(viewModel.state.history.error)
-        assertFalse(viewModel.state.history.hasMore)
+        assertEquals(listOf(oldest), viewModel.state.history.monthStates.getValue(olderMonth).data?.readings)
+        viewModel.loadHistoryMonth(currentMonth)
+        assertTrue(repository.historyRequests.tryReceive().isFailure)
     }
 
-    private fun historyPage(reading: Reading, cursor: HistoryCursor) = HistoryPage(
+    private fun historyMonth(reading: Reading) = HistoryMonth(
         readings = listOf(reading),
-        predecessorReadings = emptyList(),
-        installations = listOf(MeterInstallation("meter", today.minusDays(5))),
+        context = TrackerData(listOf(reading), listOf(MeterInstallation("meter"))),
         startingReadingIds = emptySet(),
-        nextCursor = cursor,
     )
 
     private fun reading(id: String, date: LocalDate, value: String) =
@@ -136,6 +135,7 @@ class PeriodHistoryViewModelTest {
     private class PeriodHistoryRepository : ReadingRepository {
         override val usesPeriodScopedDashboardData = true
         val dashboardRequests = Channel<DashboardRequest>(Channel.UNLIMITED)
+        val monthListRequests = Channel<CompletableDeferred<List<YearMonth>>>(Channel.UNLIMITED)
         val historyRequests = Channel<HistoryRequest>(Channel.UNLIMITED)
 
         override fun observeReadings(): Flow<CommittedSnapshot> = emptyFlow()
@@ -146,8 +146,14 @@ class PeriodHistoryViewModelTest {
             for (snapshot in request.results) emit(snapshot)
         }
 
-        override suspend fun historyPage(cursor: HistoryCursor?, pageSize: Int): HistoryPage {
-            val request = HistoryRequest(cursor, CompletableDeferred())
+        override suspend fun historyMonths(): List<YearMonth> {
+            val request = CompletableDeferred<List<YearMonth>>()
+            monthListRequests.send(request)
+            return request.await()
+        }
+
+        override suspend fun historyMonth(month: YearMonth): HistoryMonth {
+            val request = HistoryRequest(month, CompletableDeferred())
             historyRequests.send(request)
             return request.result.await()
         }
@@ -159,5 +165,5 @@ class PeriodHistoryViewModelTest {
     }
 
     private data class DashboardRequest(val range: DateRange, val results: Channel<DashboardSnapshot>)
-    private data class HistoryRequest(val cursor: HistoryCursor?, val result: CompletableDeferred<HistoryPage>)
+    private data class HistoryRequest(val month: YearMonth, val result: CompletableDeferred<HistoryMonth>)
 }

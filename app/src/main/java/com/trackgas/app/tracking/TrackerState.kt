@@ -65,7 +65,7 @@ data class TrackerState(
     val export: ExportState = ExportState.Idle,
     val csvImport: CsvImportState = CsvImportState.Idle,
     val dashboardLoadState: ReadingLoadState = ReadingLoadState.LOADING,
-    val history: HistoryPagingState = HistoryPagingState(),
+    val history: HistoryState = HistoryState(),
     val dialogTracker: TrackerData? = null,
     val dialogLoadState: ReadingLoadState = ReadingLoadState.READY,
 )

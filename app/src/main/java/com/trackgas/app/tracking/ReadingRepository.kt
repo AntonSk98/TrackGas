@@ -1,6 +1,7 @@
 package com.trackgas.app.tracking
 
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -42,24 +43,27 @@ data class CommittedSnapshot(val revision: Long, val tracker: TrackerData) {
     val readings: List<Reading> get() = tracker.readings
 }
 
-data class HistoryCursor(
-    val date: LocalDate,
-    val installationStartDate: LocalDate?,
-    val installationId: String,
-    val readingId: String,
+data class HistoryMonth(
+    val readings: List<Reading>,
+    val context: TrackerData,
+    val startingReadingIds: Set<String>,
 )
 
-data class HistoryPage(
-    val readings: List<Reading>,
-    val predecessorReadings: List<Reading>,
-    val installations: List<MeterInstallation>,
-    val startingReadingIds: Set<String>,
-    val nextCursor: HistoryCursor?,
-)
+internal fun historyMonthFromTracker(tracker: TrackerData, month: YearMonth): HistoryMonth {
+    val readings = tracker.readings.filter { YearMonth.from(it.date) == month }
+        .sortedWith(historyOrder(tracker.installations))
+    val installationIds = readings.map { it.installationId }.toSet()
+    val predecessors = tracker.readings.filter {
+        it.installationId in installationIds && it.date < month.atDay(1)
+    }.groupBy { it.installationId }.values.mapNotNull { it.maxByOrNull(Reading::date) }
+    return HistoryMonth(
+        readings,
+        TrackerData((readings + predecessors).distinctBy { it.id }, tracker.installations),
+        meterStartingReadingIds(tracker).intersect(readings.map { it.id }.toSet()),
+    )
+}
 
 data class DashboardSnapshot(val tracker: TrackerData, val revision: Long? = null)
-
-const val HISTORY_PAGE_SIZE = 50
 
 internal fun dashboardDataForPeriod(tracker: TrackerData, range: DateRange): TrackerData {
     val readings = tracker.readings.groupBy { it.installationId }.values.flatMap { installation ->
@@ -73,13 +77,6 @@ internal fun dashboardDataForPeriod(tracker: TrackerData, range: DateRange): Tra
     return TrackerData(readings.distinctBy { it.id }, tracker.installations)
 }
 
-internal fun historyCursor(reading: Reading, installations: List<MeterInstallation>) = HistoryCursor(
-    reading.date,
-    installations.single { it.id == reading.installationId }.startDate,
-    reading.installationId,
-    reading.id,
-)
-
 internal fun historyOrder(installations: List<MeterInstallation>): Comparator<Reading> {
     val installationOrder = installations
         .sortedWith(compareBy<MeterInstallation> { it.startDate != null }.thenBy { it.startDate }.thenBy { it.id })
@@ -88,53 +85,6 @@ internal fun historyOrder(installations: List<MeterInstallation>): Comparator<Re
     return compareByDescending<Reading> { it.date }
         .thenByDescending { installationOrder.getValue(it.installationId) }
         .thenBy { it.id }
-}
-
-internal fun historyPageFromTracker(
-    tracker: TrackerData,
-    cursor: HistoryCursor?,
-    pageSize: Int,
-): HistoryPage {
-    require(pageSize > 0)
-    val ordered = tracker.readings.sortedWith(historyOrder(tracker.installations))
-    val installationComparator = compareBy<MeterInstallation> { it.startDate != null }
-        .thenBy { it.startDate }
-        .thenBy { it.id }
-    val cursorInstallation = cursor?.let { MeterInstallation(it.installationId, it.installationStartDate) }
-    val remaining = if (cursor == null || cursorInstallation == null) ordered else ordered.filter { reading ->
-        when {
-            reading.date < cursor.date -> true
-            reading.date > cursor.date -> false
-            else -> {
-                val installation = tracker.installations.single { it.id == reading.installationId }
-                val comparison = installationComparator.compare(installation, cursorInstallation)
-                comparison < 0 || (comparison == 0 && reading.id > cursor.readingId)
-            }
-        }
-    }
-    val page = remaining.take(pageSize + 1)
-    val hasMore = page.size > pageSize
-    val readings = page.take(pageSize)
-    val oldestDate = readings.minOfOrNull { it.date }
-    val pageInstallations = readings.map { it.installationId }.toSet()
-    val predecessors = if (oldestDate == null) emptyList() else tracker.readings
-        .filter { it.installationId in pageInstallations && it.date < oldestDate }
-        .groupBy { it.installationId }
-        .values.mapNotNull { rows -> rows.maxByOrNull { it.date } }
-    val startingIds = tracker.installations.filter { it.id in pageInstallations }
-        .mapNotNull { installation ->
-            installation.startDate?.let { date ->
-                tracker.readings.firstOrNull { it.installationId == installation.id && it.date == date }?.id
-            }
-        }.toSet()
-    val last = readings.lastOrNull()
-    return HistoryPage(
-        readings = readings,
-        predecessorReadings = predecessors,
-        installations = tracker.installations,
-        startingReadingIds = startingIds,
-        nextCursor = if (hasMore && last != null) historyCursor(last, tracker.installations) else null,
-    )
 }
 
 data class CsvImportMeterChange(
@@ -203,9 +153,13 @@ interface ReadingRepository {
         }
     }
 
-    /** Loads a stable newest-first page and its limited calculation context. */
-    suspend fun historyPage(cursor: HistoryCursor?, pageSize: Int = HISTORY_PAGE_SIZE): HistoryPage =
-        historyPageFromTracker(observeReadings().first().tracker, cursor, pageSize)
+    /** Lists months containing readings without requiring their details. */
+    suspend fun historyMonths(): List<YearMonth> =
+        observeReadings().first().tracker.readings.map { YearMonth.from(it.date) }.distinct().sortedDescending()
+
+    /** Loads a month and its predecessor readings for consumption estimates. */
+    suspend fun historyMonth(month: YearMonth): HistoryMonth =
+        historyMonthFromTracker(observeReadings().first().tracker, month)
 
     /** Loads a complete committed tracker only for operations that require full history. */
     suspend fun completeTracker(): TrackerData = observeReadings().first().tracker

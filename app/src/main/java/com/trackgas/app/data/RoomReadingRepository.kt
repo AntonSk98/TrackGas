@@ -3,6 +3,9 @@ package com.trackgas.app.data
 import androidx.room.withTransaction
 import com.trackgas.app.tracking.*
 import java.util.UUID
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -47,38 +50,30 @@ class RoomReadingRepository internal constructor(
         }
     }
 
-    override suspend fun historyPage(cursor: HistoryCursor?, pageSize: Int): HistoryPage = readingStorageOperation {
-        require(pageSize > 0)
+    override suspend fun historyMonths(): List<YearMonth> = readingStorageOperation {
+        dao.getHistoryDates().map { date ->
+            try {
+                YearMonth.from(LocalDate.parse(date))
+            } catch (error: DateTimeParseException) {
+                throw StoredReadingDecodingException(error)
+            }
+        }.distinct().sortedDescending()
+    }
+
+    override suspend fun historyMonth(month: YearMonth): HistoryMonth = readingStorageOperation {
         database.withTransaction {
-            val rows = dao.getHistoryPage(
-                cursorDate = cursor?.date?.toString(),
-                cursorStartDatePresent = if (cursor?.installationStartDate != null) 0 else 1,
-                cursorStartDate = cursor?.installationStartDate?.toString(),
-                cursorInstallationId = cursor?.installationId,
-                cursorReadingId = cursor?.readingId,
-                limit = pageSize + 1,
-            )
-            val hasMore = rows.size > pageSize
-            val pageRows = rows.take(pageSize).map { it.toReading() }
+            val readings = dao.getReadingsInRange(month.atDay(1).toString(), month.atEndOfMonth().toString())
+                .map { it.toReading() }
             val installations = dao.getInstallations().map { it.toInstallation() }
-            val installationIds = pageRows.map { it.installationId }.toSet()
-            val predecessors = pageRows.minOfOrNull { it.date }?.let { oldestDate ->
-                dao.getHistoryPredecessors(oldestDate.toString())
-                    .asSequence()
-                    .filter { it.installationId in installationIds }
-                    .map { it.toReading() }
-                    .toList()
-            }.orEmpty()
-            val startingIds = if (installationIds.isEmpty()) emptySet() else
-                dao.getHistoryStartingIds(installationIds.toList()).toSet()
-            val last = pageRows.lastOrNull()
-            HistoryPage(
-                readings = pageRows,
-                predecessorReadings = predecessors,
-                installations = installations,
-                startingReadingIds = startingIds,
-                nextCursor = if (hasMore && last != null) historyCursor(last, installations) else null,
-            )
+            val installationIds = readings.map { it.installationId }.toSet()
+            val predecessors = dao.getHistoryPredecessors(month.atDay(1).toString())
+                .filter { it.installationId in installationIds }.map { it.toReading() }
+            val contextReadings = (readings + predecessors).distinctBy { it.id }
+            val validated = validatedTracker(contextReadings, installations.filter { it.id in installationIds })
+            val context = TrackerData(validated.readings, installations)
+            val startingIds = if (installationIds.isEmpty()) emptySet()
+                else dao.getHistoryStartingIds(installationIds.toList()).toSet()
+            HistoryMonth(readings.sortedWith(historyOrder(installations)), context, startingIds)
         }
     }
 

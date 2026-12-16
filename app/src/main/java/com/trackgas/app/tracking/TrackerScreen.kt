@@ -20,9 +20,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -42,8 +43,21 @@ import com.trackgas.app.AppLanguages
 import com.trackgas.app.R
 import com.trackgas.app.temperature.MeterLocation
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
-import kotlinx.coroutines.flow.collect
+
+private data class HistoryExpansion(
+    val sessionId: String,
+    val initialized: Boolean = false,
+    val expanded: Set<YearMonth> = emptySet(),
+) {
+    companion object {
+        val saver = listSaver<HistoryExpansion, String>(
+            save = { listOf(it.sessionId, it.initialized.toString()) + it.expanded.map(YearMonth::toString) },
+            restore = { HistoryExpansion(it[0], it[1].toBoolean(), it.drop(2).map(YearMonth::parse).toSet()) },
+        )
+    }
+}
 
 /** State/callback route. Semantic dialogs come exclusively from the session state. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,8 +69,9 @@ fun TrackerScreen(
     onSelectPeriod: (PeriodType) -> Unit,
     onNavigate: (Long) -> Unit,
     onRetryLoad: () -> Unit,
-    onLoadMoreHistory: () -> Unit = {},
+    onLoadHistoryMonth: (YearMonth) -> Unit = {},
     onRetryHistory: () -> Unit = {},
+    onRetryHistoryMonth: (YearMonth) -> Unit = {},
     onOpenAdd: () -> Unit,
     onOpenEdit: (Reading) -> Unit,
     onOpenDelete: (Reading) -> Unit,
@@ -85,6 +100,21 @@ fun TrackerScreen(
     val mutationsEnabled = ready && !state.dialog.pending && state.csvImport is CsvImportState.Idle
     var optionsExpanded by remember { mutableStateOf(false) }
     var languageDialogOpen by remember { mutableStateOf(false) }
+    var historyExpansion by rememberSaveable(stateSaver = HistoryExpansion.saver) {
+        mutableStateOf(HistoryExpansion(state.sessionId))
+    }
+    if (historyExpansion.sessionId != state.sessionId) historyExpansion = HistoryExpansion(state.sessionId)
+    LaunchedEffect(state.sessionId, state.history.loaded, state.history.months) {
+        val newest = state.history.months.maxOrNull()
+        if (!historyExpansion.initialized && state.history.loaded && newest != null) {
+            historyExpansion = historyExpansion.copy(initialized = true, expanded = setOf(newest))
+        }
+    }
+    LaunchedEffect(state.tab, historyExpansion.expanded, state.history.loaded, state.history.months, state.history.monthStates) {
+        if (state.tab == TrackerTab.HISTORY && state.history.loaded) {
+            historyExpansion.expanded.intersect(state.history.months.toSet()).forEach(onLoadHistoryMonth)
+        }
+    }
     LaunchedEffect(mutationsEnabled) { if (!mutationsEnabled) optionsExpanded = false }
     TrackerPager(
         tab = state.tab,
@@ -224,18 +254,6 @@ fun TrackerScreen(
             )
         },
     ) { tab, scroll ->
-        LaunchedEffect(
-            tab, state.tab, scroll, state.history.readings.size, state.history.hasMore,
-            state.history.loading, state.history.error,
-        ) {
-            if (tab != TrackerTab.HISTORY || state.tab != TrackerTab.HISTORY ||
-                state.history.loading || state.history.error || !state.history.hasMore
-            ) return@LaunchedEffect
-            snapshotFlow { scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-                .collect { lastVisible ->
-                    if (lastVisible >= state.history.readings.size - 2) onLoadMoreHistory()
-                }
-        }
         LazyColumn(
             modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
             state = scroll,
@@ -259,16 +277,19 @@ fun TrackerScreen(
                 }
             } else {
                 historyItems(
-                    state.history.readings,
+                    state.history,
                     locale,
                     onEdit = onOpenEdit,
                     onDelete = onOpenDelete,
-                    tracker = state.history.context,
-                    startingReadingIds = state.history.startingReadingIds,
-                    loaded = state.history.loaded,
-                    loading = state.history.loading,
-                    failed = state.history.error,
                     onRetry = onRetryHistory,
+                    onRetryMonth = onRetryHistoryMonth,
+                    expandedMonths = historyExpansion.expanded,
+                    onToggleMonth = { month ->
+                        val expanded = historyExpansion.expanded
+                        historyExpansion = historyExpansion.copy(
+                            expanded = if (month in expanded) expanded - month else expanded + month,
+                        )
+                    },
                 )
             }
             if (state.dialog == ReadingDialog.Closed && state.dialogLoadState != ReadingLoadState.READY) {

@@ -1046,28 +1046,56 @@ Each Dashboard request SHALL load readings needed to calculate same-installation
 - **WHEN** readings exist but no same-installation interval covers any date in the selected period
 - **THEN** Dashboard shows the existing empty-consumption state without extrapolating from readings elsewhere in history
 
-### Requirement: Paginated reading history
-When History is selected, the app SHALL load readings in stable newest-first pages and request more as the user approaches the end. Every reading SHALL remain reachable without requiring the complete history to be loaded first.
+### Requirement: Expandable monthly history
+History SHALL group readings by their recorded calendar month and year under localized, accessible expandable headings. Months SHALL appear newest first and readings within each month SHALL retain the existing newest-first order. On the first successful load in a fresh session, only the newest month containing readings SHALL be expanded. Users SHALL be able to expand and collapse months independently.
+
+#### Scenario: Browse readings across years
+- **WHEN** History contains readings in January 2027, December 2026, and January 2026
+- **THEN** the three month-and-year headings appear in that order, only January 2027 is initially expanded, and its readings appear newest first
+
+#### Scenario: Expand and collapse a month
+- **WHEN** the user expands a collapsed month or collapses an expanded month
+- **THEN** that month's readings appear or hide without changing other months' expansion states or any saved reading
+
+#### Scenario: Reading actions remain available
+- **WHEN** the user expands a month containing readings from multiple installations
+- **THEN** the existing dates, values, notes, estimates, meter markers, edit action, and delete confirmation remain available as before
+
+#### Scenario: Accessible and localized headings
+- **WHEN** History is displayed in English or German or used with assistive technology
+- **THEN** each heading identifies its month and year, exposes its expanded or collapsed state, and can be activated with an accessible touch target
+
+#### Scenario: Preserve expansion while navigating
+- **WHEN** the user changes month expansion, switches tabs, rotates, or resizes during the same tracker session
+- **THEN** the chosen expansion states remain available when History is shown again
+
+#### Scenario: Empty history
+- **WHEN** no readings exist
+- **THEN** the existing empty-history message is shown without a month heading
+
+### Requirement: On-demand monthly history
+History SHALL load the available month headings independently of reading details. It SHALL load all readings for a month when that month is expanded, and SHALL NOT load readings for other collapsed months solely to discover headings. The initially expanded newest month SHALL load automatically.
 
 #### Scenario: Open History after Dashboard startup
 - **WHEN** the app starts on Dashboard with a large reading history and the user later opens History
-- **THEN** Dashboard becomes ready without waiting for the full History list, and History displays its first page while further pages load as the user scrolls
+- **THEN** Dashboard becomes ready without waiting for the full History list, and History loads the newest expanded month independently
 
-#### Scenario: Continue through history pages
-- **WHEN** the user scrolls through a history containing multiple pages
-- **THEN** each page continues the newest-first order without duplicate or missing readings, and the user can reach the oldest reading
+#### Scenario: Open a month
+- **WHEN** the user expands a month that has not been loaded
+- **THEN** all readings in that month load in newest-first order together with the context needed for existing estimates
 
-#### Scenario: A later page fails to load
-- **WHEN** loading another History page fails
-- **THEN** previously loaded readings remain visible and the user can retry loading the next page without duplicates
+#### Scenario: Reading details across month boundaries
+- **WHEN** an expanded month's reading has a predecessor in an earlier month or is its installation's starting reading
+- **THEN** it shows the estimate calculated from its actual same-installation predecessor when eligible and the starting-value marker when applicable
 
-### Requirement: Correct history details at page boundaries
-History SHALL show the same eligible 24-hour estimates and starting-reading markers for loaded readings as a full-history view, using same-installation neighboring data even when a neighbor is outside the loaded pages.
+#### Scenario: Browse collapsed groups
+- **WHEN** History contains readings in older months
+- **THEN** their headings are reachable without loading their reading details or expanding other months
 
-#### Scenario: Estimate predecessor is on another page
-- **WHEN** a loaded reading's chronological predecessor is not in the currently loaded History pages
-- **THEN** the reading still shows the estimate calculated from its actual predecessor, or no estimate when it is the installation's baseline
+#### Scenario: Month load fails
+- **WHEN** a month's readings fail to load
+- **THEN** other month sections and expansion states remain available and that month can be retried
 
-#### Scenario: Starting reading is outside loaded pages
-- **WHEN** a loaded reading is its installation's persisted starting reading
-- **THEN** History marks it as the starting value regardless of which page contains it
+#### Scenario: Refresh after a reading change
+- **WHEN** a reading is added, edited, or deleted and History refreshes
+- **THEN** month membership and reading details reflect the committed data, surviving month sections retain their expansion state, and no empty month heading remains

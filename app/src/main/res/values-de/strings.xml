@@ -28,6 +28,8 @@
     <string name="language_german" translatable="false">Deutsch</string>
     <string name="dashboard_tab">Übersicht</string>
     <string name="history_tab">Verlauf</string>
+    <string name="history_expanded">Ausgeklappt</string>
+    <string name="history_collapsed">Eingeklappt</string>
     <string name="add_reading">Zählerstand hinzufügen</string>
     <string name="edit_reading">Zählerstand bearbeiten</string>
     <string name="tracker_options">Trackeroptionen</string>

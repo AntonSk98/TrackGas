@@ -22,6 +22,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 import java.util.logging.Logger
@@ -68,16 +69,23 @@ class TrackerViewModel(
     private val exportLoads = mutableMapOf<String, Deferred<TrackerData>>()
     private var latestDashboardTracker: TrackerData? = null
     private var lastProjectionPeriod: CalendarPeriod? = null
-    private val historyPager = HistoryPagingController(
+    private val history = HistoryMonthController(
         scope = viewModelScope,
-        loadPage = { cursor ->
+        loadMonths = {
             if (repository.usesPeriodScopedDashboardData) {
-                withContext(ioDispatcher) { repository.historyPage(cursor) }
+                withContext(ioDispatcher) { repository.historyMonths() }
             } else {
-                historyPageFromTracker(latestDashboardTracker ?: state.tracker, cursor, HISTORY_PAGE_SIZE)
+                (latestDashboardTracker ?: state.tracker).readings.map { YearMonth.from(it.date) }
+                    .distinct().sortedDescending()
             }
         },
-        fallbackInstallations = { state.tracker.installations },
+        loadMonth = { month ->
+            if (repository.usesPeriodScopedDashboardData) {
+                withContext(ioDispatcher) { repository.historyMonth(month) }
+            } else {
+                historyMonthFromTracker(latestDashboardTracker ?: state.tracker, month)
+            }
+        },
         onStateChanged = { history -> state = state.copy(history = history) },
     )
     private var intervalMeans: List<IntervalTemperatureEntity> = emptyList()
@@ -105,12 +113,14 @@ class TrackerViewModel(
 
     fun selectTab(tab: TrackerTab) {
         state = state.copy(tab = tab)
-        if (tab == TrackerTab.HISTORY) historyPager.ensureLoaded()
+        if (tab == TrackerTab.HISTORY) history.ensureLoaded()
     }
 
-    fun loadMoreHistory() = historyPager.loadMore()
+    fun loadHistoryMonth(month: YearMonth) = history.ensureMonthLoaded(month)
 
-    fun retryHistory() = historyPager.retry()
+    fun retryHistory() = history.retry()
+
+    fun retryHistoryMonth(month: YearMonth) = history.retryMonth(month)
 
     fun selectPeriod(type: PeriodType) = selectDashboardPeriod(CalendarPeriod.containing(type, today()))
 
@@ -122,7 +132,7 @@ class TrackerViewModel(
             state.dialogLoadState == ReadingLoadState.ERROR -> loadDialogTracker()
             state.dashboardLoadState == ReadingLoadState.ERROR || state.loadState == ReadingLoadState.ERROR ->
                 observeDashboardData(state.period)
-            state.history.error -> historyPager.retry()
+            state.history.error -> history.retry()
         }
     }
 
@@ -846,7 +856,7 @@ class TrackerViewModel(
 
         latestDashboardTracker = tracker
         if (sameTracker(tracker, state.tracker) && state.period == lastProjectionPeriod) {
-            historyPager.refreshAfterMutation(state.tab == TrackerTab.HISTORY)
+            history.refreshAfterMutation(state.tab == TrackerTab.HISTORY)
             return true
         }
         val period = state.period
@@ -862,7 +872,7 @@ class TrackerViewModel(
                 dashboardLoadState = ReadingLoadState.READY,
                 loadFailure = if (state.loadState == ReadingLoadState.LOADING) null else state.loadFailure,
             )
-            historyPager.refreshAfterMutation(state.tab == TrackerTab.HISTORY)
+            history.refreshAfterMutation(state.tab == TrackerTab.HISTORY)
             return true
         }
         return false

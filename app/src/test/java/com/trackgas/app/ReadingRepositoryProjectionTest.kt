@@ -6,6 +6,7 @@ import com.trackgas.app.temperature.MeterLocation
 import com.trackgas.app.temperature.TemperatureAggregation
 import com.trackgas.app.tracking.*
 import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,7 +26,7 @@ class ReadingRepositoryProjectionTest {
         assertEquals(dashboard(tracker, period), dashboard(scoped, period))
     }
 
-    @Test fun historyCursorContinuesInStableNewestFirstInstallationOrder() {
+    @Test fun historyMonthKeepsStableNewestFirstInstallationOrder() {
         val date = LocalDate.parse("2026-05-01")
         val tracker = TrackerData(
             readings = listOf(
@@ -40,12 +41,8 @@ class ReadingRepositoryProjectionTest {
             ),
         )
 
-        val first = historyPageFromTracker(tracker, cursor = null, pageSize = 2)
-        val second = historyPageFromTracker(tracker, first.nextCursor, pageSize = 2)
-
-        assertEquals(listOf("new-meter", "middle-meter"), first.readings.map { it.id })
-        assertEquals(listOf("old-meter"), second.readings.map { it.id })
-        assertEquals(null, second.nextCursor)
+        val month = historyMonthFromTracker(tracker, YearMonth.of(2026, 5))
+        assertEquals(listOf("new-meter", "middle-meter", "old-meter"), month.readings.map { it.id })
     }
 
     @Test fun scopedDashboardMatchesFullHistoryAcrossPeriodsReplacementsGapsAndTemperatures() {
@@ -98,36 +95,34 @@ class ReadingRepositoryProjectionTest {
         }
     }
 
-    @Test fun pagedHistoryContextPreservesFullHistoryEstimatesAndStartingMarkers() {
+    @Test fun monthlyHistoryContextPreservesFullHistoryEstimatesAndStartingMarkers() {
         val tracker = TrackerData(
             readings = listOf(
                 reading("old-start", "2026-01-01", "0", "old"),
                 reading("old-next", "2026-01-05", "10", "old"),
                 reading("new-start", "2026-01-10", "0", "new"),
                 reading("new-next", "2026-01-14", "12", "new"),
-                reading("new-last", "2026-01-20", "30", "new"),
+                reading("new-last", "2026-02-20", "30", "new"),
             ),
             installations = listOf(
                 MeterInstallation("old", LocalDate.parse("2026-01-01")),
                 MeterInstallation("new", LocalDate.parse("2026-01-10")),
             ),
         )
-        val readings = mutableListOf<Reading>()
-        val context = mutableListOf<Reading>()
-        val startingIds = mutableSetOf<String>()
-        var cursor: HistoryCursor? = null
-        do {
-            val page = historyPageFromTracker(tracker, cursor, pageSize = 2)
-            readings += page.readings
-            context += page.predecessorReadings
-            startingIds += page.startingReadingIds
-            cursor = page.nextCursor
-        } while (cursor != null)
-        val pagedTracker = TrackerData((readings + context).distinctBy { it.id }, tracker.installations)
+        val january = historyMonthFromTracker(tracker, YearMonth.of(2026, 1))
+        val february = historyMonthFromTracker(tracker, YearMonth.of(2026, 2))
+        val februaryContext = TrackerData(
+            february.context.readings,
+            february.context.installations.filter { installation ->
+                february.context.readings.any { it.installationId == installation.id }
+            },
+        )
 
-        assertEquals(tracker.readings.sortedWith(historyOrder(tracker.installations)), readings)
-        assertEquals(history24HourEstimates(tracker), history24HourEstimates(pagedTracker))
-        assertEquals(meterStartingReadingIds(tracker), startingIds)
+        assertEquals(listOf("new-last"), february.readings.map { it.id })
+        assertEquals(setOf("new-last", "new-next"), february.context.readings.map { it.id }.toSet())
+        assertEquals(history24HourEstimates(tracker).getValue("new-last"),
+            history24HourEstimates(februaryContext).getValue("new-last"))
+        assertEquals(meterStartingReadingIds(tracker), january.startingReadingIds + february.startingReadingIds)
     }
 
     private fun reading(id: String, date: String, value: String, installationId: String = ORIGINAL_INSTALLATION_ID) =

@@ -97,6 +97,9 @@ interface ReadingDao {
     @Query("SELECT * FROM readings WHERE date BETWEEN :startDate AND :endDate")
     suspend fun getReadingsInRange(startDate: String, endDate: String): List<ReadingEntity>
 
+    @Query("SELECT DISTINCT date FROM readings")
+    suspend fun getHistoryDates(): List<String>
+
     @Query("""
         SELECT readings.* FROM readings
         JOIN (
@@ -114,45 +117,6 @@ interface ReadingDao {
         ) boundary ON readings.installationId = boundary.installationId AND readings.date = boundary.boundaryDate
     """)
     suspend fun getReadingsAfter(endDate: String): List<ReadingEntity>
-
-    @Query("""
-        SELECT readings.* FROM readings
-        LEFT JOIN installations ON readings.installationId = installations.id
-        WHERE :cursorDate IS NULL OR readings.date < :cursorDate OR (
-            readings.date = :cursorDate AND (
-                CASE WHEN installations.startDate IS NULL THEN 1 ELSE 0 END > :cursorStartDatePresent
-                OR (
-                    CASE WHEN installations.startDate IS NULL THEN 1 ELSE 0 END = :cursorStartDatePresent
-                    AND (
-                        (
-                            :cursorStartDatePresent = 0 AND (
-                                installations.startDate IS NULL
-                                OR installations.startDate < :cursorStartDate
-                                OR (
-                                    installations.startDate = :cursorStartDate
-                                    AND installations.id < :cursorInstallationId
-                                )
-                            )
-                        )
-                        OR (:cursorStartDatePresent = 1 AND installations.id < :cursorInstallationId)
-                        OR (installations.id = :cursorInstallationId AND readings.id > :cursorReadingId)
-                    )
-                )
-            )
-        )
-        ORDER BY readings.date DESC,
-            CASE WHEN installations.startDate IS NULL THEN 1 ELSE 0 END ASC,
-            installations.startDate DESC, installations.id DESC, readings.id ASC
-        LIMIT :limit
-    """)
-    suspend fun getHistoryPage(
-        cursorDate: String?,
-        cursorStartDatePresent: Int,
-        cursorStartDate: String?,
-        cursorInstallationId: String?,
-        cursorReadingId: String?,
-        limit: Int,
-    ): List<ReadingEntity>
 
     @Query("""
         SELECT readings.* FROM readings
