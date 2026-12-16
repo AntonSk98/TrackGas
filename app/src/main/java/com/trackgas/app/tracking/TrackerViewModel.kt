@@ -765,9 +765,11 @@ class TrackerViewModel(
         }
     }
 
-    fun purge() {
+    fun purge(confirmation: String, sessionId: String, dialogId: String) {
         val dialog = state.dialog as? ReadingDialog.ConfirmingPurge ?: return
-        if (state.loadState != ReadingLoadState.READY || dialog.pending) return
+        if (confirmation != PURGE_CONFIRMATION_WORD || sessionId != state.sessionId || dialogId != dialog.dialogId ||
+            state.loadState != ReadingLoadState.READY || dialog.pending
+        ) return
         val request = ReadingRequest(state.sessionId, dialog.dialogId, newId())
         state = state.copy(dialog = dialog.copy(phase = PurgePhase.Pending(request.requestId)))
         viewModelScope.launch {

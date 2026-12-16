@@ -45,6 +45,10 @@ class TrackerViewModelTest {
     private val one = Reading("one", today.minusDays(3), "100.0001".toBigDecimal())
     private val two = Reading("two", today, "112.1250".toBigDecimal())
 
+    private fun TrackerViewModel.confirmPurgeForTest() {
+        purge("confirm", state.sessionId, (state.dialog as? ReadingDialog.ConfirmingPurge)?.dialogId.orEmpty())
+    }
+
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
@@ -189,7 +193,7 @@ class TrackerViewModelTest {
             assertNull(vm.beginExportWrite("stale"))
             val snapshot = requireNotNull(vm.beginExportWrite(request))
             assertEquals(listOf(one, two), snapshot.readings)
-            vm.openPurge(); vm.purge(); runCurrent()
+            vm.openPurge(); vm.confirmPurgeForTest(); runCurrent()
             repo.purgeOutcomes.send(Result.success(CommittedSnapshot(3, TrackerData()))); runCurrent()
             assertEquals(TrackerData(), vm.state.tracker)
             assertEquals(listOf(one, two), snapshot.readings)
@@ -448,7 +452,7 @@ class TrackerViewModelTest {
         val repo = ScriptedReadingRepository()
         val vm = TrackerViewModel(repo) { today }
         vm.openPurge()
-        vm.purge()
+        vm.confirmPurgeForTest()
         runCurrent()
         assertEquals(ReadingDialog.Closed, vm.state.dialog)
         assertEquals(0, repo.purges)
@@ -457,10 +461,10 @@ class TrackerViewModelTest {
         vm.dismissDialog()
         assertEquals(0, repo.purges)
         vm.openPurge()
-        vm.purge()
+        vm.confirmPurgeForTest()
         val pending = vm.state.dialog
         assertTrue(pending.pending)
-        vm.purge(); vm.dismissDialog(); vm.openAdd(); vm.openEdit(one); vm.openDelete(one); vm.openReplacement()
+        vm.confirmPurgeForTest(); vm.dismissDialog(); vm.openAdd(); vm.openEdit(one); vm.openDelete(one); vm.openReplacement()
         vm.save(today, "100", Locale.US); vm.delete(); vm.replaceMeter("0", Locale.US)
         runCurrent()
         assertEquals(pending, vm.state.dialog)
@@ -487,13 +491,13 @@ class TrackerViewModelTest {
         vm.selectTab(TrackerTab.HISTORY); vm.selectPeriod(PeriodType.MONTH); vm.navigate(-1)
         val before = vm.state
         vm.openPurge(); val opened = vm.state.dialog as ReadingDialog.ConfirmingPurge
-        vm.purge(); runCurrent()
+        vm.confirmPurgeForTest(); runCurrent()
         assertEquals(original, vm.state.tracker)
         assertSame(before.dashboard, vm.state.dashboard)
         repo.purgeOutcomes.send(Result.failure(ReadingStorageException(java.io.IOException("private")))); runCurrent()
         assertEquals(opened.copy(phase = PurgePhase.Failed(ReadingFailure(ReadingFailureCategory.STORAGE_ACCESS, ReadingAction.PURGE))), vm.state.dialog)
         assertEquals(original, vm.state.tracker)
-        vm.purge(); runCurrent()
+        vm.confirmPurgeForTest(); runCurrent()
         repo.purgeOutcomes.send(Result.success(CommittedSnapshot(3, TrackerData()))); runCurrent()
         assertNull(reminderStore.lastSubmissionMillis())
         assertEquals(1, reminderScheduler.cancellations)
@@ -523,7 +527,7 @@ class TrackerViewModelTest {
                 currentDate = { today },
             )
             repo.deliver(listOf(one, two)); runCurrent()
-            vm.openPurge(); vm.purge(); runCurrent()
+            vm.openPurge(); vm.confirmPurgeForTest(); runCurrent()
             if (failureBefore) { repo.failObservation(); runCurrent() }
             repo.purgeOutcomes.send(Result.success(CommittedSnapshot(3, TrackerData()))); runCurrent()
             if (!failureBefore) { repo.failObservation(); runCurrent() }
@@ -541,19 +545,19 @@ class TrackerViewModelTest {
         val repo = ScriptedReadingRepository()
         val vm = TrackerViewModel(repo) { today }
         repo.deliver(listOf(one)); runCurrent()
-        vm.openPurge(); vm.purge(); runCurrent()
+        vm.openPurge(); vm.confirmPurgeForTest(); runCurrent()
         repo.failObservation(); runCurrent()
         repo.purgeOutcomes.send(Result.failure(ReadingStorageException(java.io.IOException()))); runCurrent()
         val failed = vm.state.dialog
         assertTrue((failed as ReadingDialog.ConfirmingPurge).phase is PurgePhase.Failed)
         assertEquals(listOf(one), vm.state.readings)
-        vm.purge(); runCurrent()
+        vm.confirmPurgeForTest(); runCurrent()
         assertEquals(1, repo.purges)
         vm.retryLoad(); runCurrent()
         repo.deliver(listOf(one), 2); runCurrent()
         assertEquals(failed, vm.state.dialog)
         assertEquals(1, repo.purges)
-        vm.purge(); runCurrent()
+        vm.confirmPurgeForTest(); runCurrent()
         assertEquals(2, repo.purges)
     }
 
@@ -562,7 +566,7 @@ class TrackerViewModelTest {
         val vm = TrackerViewModel(repo) { today }
         repo.deliver(TrackerData()); runCurrent()
         repo.failObservation(); runCurrent()
-        vm.openPurge(); vm.purge(); runCurrent()
+        vm.openPurge(); vm.confirmPurgeForTest(); runCurrent()
         assertEquals(ReadingDialog.Closed, vm.state.dialog)
         assertEquals(0, repo.purges)
     }
@@ -764,7 +768,7 @@ class TrackerViewModelTest {
                     "save" -> { vm.openEdit(two); vm.save(two.date, "113", Locale.US) }
                     "delete" -> { vm.openDelete(two); vm.delete() }
                     "replace" -> { vm.openReplacement(); vm.replaceMeter("0", Locale.US) }
-                    "purge" -> { vm.openPurge(); vm.purge() }
+                    "purge" -> { vm.openPurge(); vm.confirmPurgeForTest() }
                     "import" -> {
                         val preview = CsvImportPreview(
                             "preview", 1,
@@ -791,7 +795,7 @@ class TrackerViewModelTest {
                     assertEquals(pending, vm.state)
                     vm.dismissDialog()
                     vm.save(two.date, "113", Locale.US)
-                    vm.delete(); vm.replaceMeter("0", Locale.US); vm.purge(); vm.confirmCsvImport()
+                    vm.delete(); vm.replaceMeter("0", Locale.US); vm.confirmPurgeForTest(); vm.confirmCsvImport()
                     runCurrent()
                     assertEquals(pending, vm.state)
                     assertEquals(1, submissions())

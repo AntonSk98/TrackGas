@@ -2,6 +2,8 @@ package com.trackgas.app.tracking
 
 import java.time.LocalDate
 
+internal const val PURGE_CONFIRMATION_WORD = "confirm"
+
 sealed interface ReadingTarget {
     data class Add(val openingDate: LocalDate, val observedAt: java.time.Instant, val zone: java.time.ZoneId) : ReadingTarget
     data class Edit(val reading: Reading) : ReadingTarget

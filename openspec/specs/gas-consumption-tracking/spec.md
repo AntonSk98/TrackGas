@@ -606,6 +606,33 @@ Purge success SHALL be acknowledged only after commit and immediately supply a c
 - **WHEN** the user adds a valid first reading on a previously used date with a value lower than an erased reading
 - **THEN** a new meter and starting reading are committed, contributing no consumption until a later reading is saved
 
+### Requirement: Typed purge confirmation
+The existing tracking-data purge dialog SHALL require the user to enter exactly `confirm` before submitting the purge. The dialog SHALL show a localized instruction identifying that same word in English and German. The purge action SHALL remain disabled when the input does not match, while loading is not ready, or while a purge is pending.
+
+#### Scenario: Open the purge dialog
+- **WHEN** the user opens the existing purge dialog
+- **THEN** the existing irreversible-deletion warning and cancel action remain visible, the confirmation input is empty, and the purge action is disabled
+
+#### Scenario: Enter the confirmation word
+- **WHEN** the user enters exactly `confirm` and tracking data is ready
+- **THEN** the purge action becomes available and requires a separate press to start the existing purge
+
+#### Scenario: Invalid or changed input
+- **WHEN** the input is empty, incomplete, differs in capitalization, or contains extra characters
+- **THEN** the purge action is disabled and no data is deleted
+
+#### Scenario: Localized instructions
+- **WHEN** the dialog is displayed in English or German
+- **THEN** its instruction is localized and identifies `confirm` as the required word in both languages
+
+#### Scenario: Dismiss and reopen
+- **WHEN** the user cancels or dismisses a non-pending purge dialog and later opens it again
+- **THEN** data remains unchanged and the new confirmation input is empty
+
+#### Scenario: Rotation or failed purge
+- **WHEN** the device rotates with the dialog open or a purge fails
+- **THEN** the matching confirmation input and existing failure or pending state remain available without automatically submitting another purge
+
 ### Requirement: Purge failure and lifecycle safety
 A failed purge SHALL leave all prior records unchanged and retain the confirmation for explicit retry. Rotation and same-process session restoration SHALL retain pending work without resubmitting it; completion SHALL affect only its matching dialog and request. Observation failure SHALL NOT turn a committed purge into a failed mutation. Load retry SHALL remain non-destructive, and purge SHALL NOT bypass invalid stored-data validation.
 

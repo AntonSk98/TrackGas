@@ -60,6 +60,7 @@
     <string name="replace_meter">Replace meter</string>
     <string name="purge_tracking_data">Purge data</string>
     <string name="purge_confirmation">Delete all readings, meter history, and consumption? This cannot be undone.</string>
+    <string name="purge_confirmation_input">Type %1$s to confirm</string>
     <string name="purge_all_data">Purge all data</string>
     <string name="purging_data">Purging data…</string>
     <string name="purge_storage_error">Could not purge data. Try again.</string>

@@ -60,6 +60,7 @@
     <string name="replace_meter">Zähler wechseln</string>
     <string name="purge_tracking_data">Daten löschen</string>
     <string name="purge_confirmation">Alle Zählerstände, Zählerverläufe und Verbräuche löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.</string>
+    <string name="purge_confirmation_input">Gib %1$s zur Bestätigung ein</string>
     <string name="purge_all_data">Alle Daten löschen</string>
     <string name="purging_data">Daten werden gelöscht…</string>
     <string name="purge_storage_error">Die Daten konnten nicht gelöscht werden. Versuch es bitte erneut.</string>

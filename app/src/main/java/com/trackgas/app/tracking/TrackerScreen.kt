@@ -68,7 +68,7 @@ fun TrackerScreen(
     onOpenReplacement: () -> Unit = {},
     onReplaceMeter: (String, Locale) -> Unit = { _, _ -> },
     onOpenPurge: () -> Unit,
-    onPurge: () -> Unit,
+    onPurge: (String, String, String) -> Unit,
     onOpenMeterLocation: () -> Unit = {},
     onUpdateMeterLocationQuery: (String) -> Unit = {},
     onSelectMeterLocation: (MeterLocation) -> Unit = {},
@@ -335,7 +335,7 @@ fun TrackerScreen(
             )
         }
         is ReadingDialog.ConfirmingPurge -> key(state.sessionId, dialog.dialogId) {
-            PurgeTrackingDataDialog(dialog, state.loadState, onRetryLoad, onPurge, onDismissDialog)
+            PurgeTrackingDataDialog(state.sessionId, dialog, state.loadState, onRetryLoad, onPurge, onDismissDialog)
         }
     }
     CsvImportDialog(
